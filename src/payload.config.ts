@@ -13,6 +13,7 @@ import { Cats } from './collections/Cats'
 import { Shows } from './collections/Shows'
 import { Events } from './collections/Events'
 import { CatEventEntries } from './collections/CatEventEntries'
+import { notifyTable } from './endpoints/send_sms'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -55,5 +56,11 @@ export default buildConfig({
     },
   }),
   sharp,
-  plugins: [],
+  endpoints: [
+    {
+      path: '/notify-table',
+      method: 'post',
+      handler: notifyTable,
+    },
+  ],
 })
