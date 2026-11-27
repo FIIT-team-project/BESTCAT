@@ -4,17 +4,25 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { getPayload, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import EntryResultsPage from '@/app/(frontend)/exhibitor/results/page'
 import config from '@/payload.config'
-import type { Cat, CatEventEntry, User } from '@/payload-types'
+import type { Cat, CatEventEntry, Event, User } from '@/payload-types'
+import { rateEntry } from '@/lib/events/queue'
+import { requireExhibitor } from '@/lib/exhibitor/currentUser'
 import { findExhibitorEntries, findExhibitorEntry } from '@/lib/exhibitor/entries'
+
+vi.mock('@/lib/exhibitor/currentUser', () => ({ requireExhibitor: vi.fn() }))
 
 describe('Exhibitor cat entries', () => {
   let payload: Payload
   let databaseDir: string
   let owner: User
   let otherOwner: User
+  let judge: User
+  let activeEvent: Event
   let ownEntry: CatEventEntry
   let otherEntry: CatEventEntry
   let inactiveShowEntry: CatEventEntry
@@ -92,11 +100,11 @@ describe('Exhibitor cat entries', () => {
 
     owner = await createUser('owner@example.com', 'Owner')
     otherOwner = await createUser('other@example.com', 'Other owner')
-    const judge = await createUser('judge@example.com', 'Judge')
+    judge = await createUser('judge@example.com', 'Judge')
 
     // The old show is created first, so it is inactive when the active one is added.
     const oldEvent = await createEvent(false, judge)
-    const activeEvent = await createEvent(true, judge)
+    activeEvent = await createEvent(true, judge)
 
     const ownCat = await createCat(owner, 'Luna', 128)
     const otherCat = await createCat(otherOwner, 'Bella', 135)
@@ -132,5 +140,29 @@ describe('Exhibitor cat entries', () => {
 
   it('still shows own entries from older shows in the detail', async () => {
     expect(await findExhibitorEntry(payload, owner.id, inactiveShowEntry.id)).not.toBeNull()
+  })
+
+  it('links to the saved result while the event is still ongoing', async () => {
+    await payload.update({ collection: 'events', id: activeEvent.id, data: { status: 'ongoing' } })
+    await payload.update({
+      collection: 'cat-event-entries',
+      id: ownEntry.id,
+      data: { cat_status: 'called' },
+    })
+    vi.mocked(requireExhibitor).mockResolvedValue({
+      payload,
+      user: { ...owner, collection: 'users' },
+    })
+
+    const entryLink = `href="/exhibitor/entries/${ownEntry.id}"`
+    expect(renderToStaticMarkup(await EntryResultsPage())).not.toContain(entryLink)
+
+    await rateEntry(payload, { ...judge, collection: 'users' }, ownEntry.id, {
+      score: 9,
+    })
+
+    const results = renderToStaticMarkup(await EntryResultsPage())
+    expect(results).toContain(entryLink)
+    expect(results).toContain('Score 9/10')
   })
 })
