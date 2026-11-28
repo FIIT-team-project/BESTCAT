@@ -14,7 +14,11 @@ FROM deps AS builder
 COPY . .
 RUN mkdir -p public
 # Runtime secrets and the real database are supplied when the container starts.
-RUN pnpm build
+# Temporary configuration for build-time initialization.
+# Production configuration is supplied at runtime.
+RUN PAYLOAD_SECRET=build-only-placeholder \
+    DATABASE_URL=file:/tmp/bestcat-build.db \
+    pnpm build
 
 FROM base AS runner
 ENV NODE_ENV=production \
