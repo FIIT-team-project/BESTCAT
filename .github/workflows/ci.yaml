@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -11,6 +12,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:
@@ -42,3 +47,43 @@ jobs:
         env:
           DATABASE_URL: file:${{ runner.temp }}/bestcat-test.db
           PAYLOAD_SECRET: ci-test-secret
+
+  publish:
+    name: Build and publish Docker image
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      IMAGE: ghcr.io/fiit-team-project/bestcat
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --label org.opencontainers.image.source=https://github.com/FIIT-team-project/BESTCAT \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t "$IMAGE:main" \
+            -t "$IMAGE:${{ github.sha }}" \
+            .
+
+      - name: Login to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io \
+            -u "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Publish Docker image
+        run: |
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:main"
+
