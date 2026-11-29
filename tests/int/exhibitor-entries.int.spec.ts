@@ -7,7 +7,7 @@ import { getPayload, type Payload } from 'payload'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import EntryResultsPage from '@/app/(frontend)/exhibitor/results/page'
+import EntryResultsPage from '@/app/(frontend)/(show)/exhibitor/results/page'
 import config from '@/payload.config'
 import type { Cat, CatEventEntry, Event, User } from '@/payload-types'
 import { rateEntry } from '@/lib/events/queue'
