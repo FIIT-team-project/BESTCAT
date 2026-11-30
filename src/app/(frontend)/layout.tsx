@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import React from 'react'
+
 import './styles.css'
 
 export const metadata: Metadata = {
@@ -7,14 +8,10 @@ export const metadata: Metadata = {
   title: 'Payload Blank Template',
 }
 
-export default async function RootLayout(props: { children: React.ReactNode }) {
-  const { children } = props
-
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        <main>{children}</main>
-      </body>
+      <body className="flex min-h-svh flex-col">{children}</body>
     </html>
   )
 }

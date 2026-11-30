@@ -1,8 +1,19 @@
 'use client'
 
+import { Eye, EyeOff } from 'lucide-react'
 import Link from 'next/link'
-import { useActionState, useEffect, useRef } from 'react'
+import { useActionState, useState } from 'react'
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -14,6 +25,12 @@ import {
 } from '@/components/ui/card'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group'
 
 import { forgotPasswordAction, loginAction, logoutAction, resetPasswordAction } from './actions'
 
@@ -38,26 +55,64 @@ const modes = {
   },
   logout: {
     title: 'Log out',
-    description: 'Logging you out…',
+    description: 'Are you sure you want to log out?',
     submit: 'Log out',
     action: logoutAction,
   },
 }
 
-export function AuthForm({ mode, token }: { mode: keyof typeof modes; token?: string }) {
+type AuthFormProps =
+  | { mode: Exclude<keyof typeof modes, 'logout'>; token?: string }
+  | {
+      mode: 'logout'
+      logoutDialog: {
+        open: boolean
+        onOpenChange: (open: boolean) => void
+        finalFocus: React.RefObject<HTMLButtonElement | null>
+      }
+    }
+
+export function AuthForm(props: AuthFormProps) {
+  const { mode } = props
   const { title, description, submit, action } = modes[mode]
   const [state, formAction, pending] = useActionState(action, {})
-  const formRef = useRef<HTMLFormElement>(null)
-  const logoutStarted = useRef(false)
-  const hasEmail = mode === 'login' || mode === 'forgot-password'
-  const hasPassword = mode === 'login' || mode === 'reset-password'
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const isLogin = mode === 'login'
 
-  useEffect(() => {
-    if (mode === 'logout' && !logoutStarted.current) {
-      logoutStarted.current = true
-      formRef.current?.requestSubmit()
-    }
-  }, [mode])
+  if (props.mode === 'logout') {
+    const { logoutDialog } = props
+
+    return (
+      <AlertDialog
+        open={logoutDialog.open}
+        onOpenChange={(open, eventDetails) => {
+          if (!open && pending) {
+            eventDetails.cancel()
+            return
+          }
+          logoutDialog.onOpenChange(open)
+        }}
+      >
+        <AlertDialogContent finalFocus={logoutDialog.finalFocus}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{title}</AlertDialogTitle>
+            <AlertDialogDescription>{description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <FieldError>{state.error}</FieldError>
+          <form action={formAction}>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction type="submit" disabled={pending}>
+                {pending ? 'Logging out…' : submit}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+    )
+  }
 
   return (
     <Card>
@@ -73,40 +128,76 @@ export function AuthForm({ mode, token }: { mode: keyof typeof modes; token?: st
             A password reset link has been sent to your email.
           </FieldDescription>
         ) : (
-          <form action={formAction} ref={formRef}>
+          <form action={formAction} onSubmit={isLogin ? () => setShowPassword(false) : undefined}>
             <FieldGroup>
-              {hasEmail && (
+              {(isLogin || mode === 'forgot-password') && (
                 <Field>
                   <FieldLabel htmlFor="email">Email</FieldLabel>
-                  <Input id="email" name="email" type="email" autoComplete="email" required />
-                </Field>
-              )}
-              {hasPassword && (
-                <Field>
-                  <FieldLabel htmlFor="password">
-                    {mode === 'reset-password' ? 'New password' : 'Password'}
-                  </FieldLabel>
                   <Input
-                    id="password"
-                    name="password"
-                    type="password"
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    value={isLogin ? email : undefined}
+                    onChange={isLogin ? (event) => setEmail(event.target.value) : undefined}
                     required
                   />
+                </Field>
+              )}
+              {isLogin && (
+                <Field>
+                  <FieldLabel htmlFor="password">Password</FieldLabel>
+                  <InputGroup>
+                    <InputGroupInput
+                      id="password"
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      required
+                    />
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        type="button"
+                        size="icon-xs"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-controls="password"
+                        onClick={() => setShowPassword((visible) => !visible)}
+                      >
+                        {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
                 </Field>
               )}
               {mode === 'reset-password' && (
-                <Field>
-                  <input type="hidden" name="token" value={token} />
-                  <FieldLabel htmlFor="confirm-password">Confirm password</FieldLabel>
-                  <Input
-                    id="confirm-password"
-                    name="confirm-password"
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                  />
-                </Field>
+                <>
+                  <input type="hidden" name="token" value={props.token} />
+                  <Field>
+                    <FieldLabel htmlFor="password">New password</FieldLabel>
+                    <Input
+                      id="password"
+                      name="password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="confirm-password">Confirm password</FieldLabel>
+                    <Input
+                      id="confirm-password"
+                      name="confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                    />
+                  </Field>
+                </>
               )}
               <FieldError>{state.error}</FieldError>
               <Field>
