@@ -79,11 +79,7 @@ export default async function StaffEventsPage() {
                     <CardDescription>
                       <time dateTime={day}>{formatScheduleDate(day)}</time>
                       {' · '}
-                      {time ? (
-                        <time dateTime={time}>{time}</time>
-                      ) : (
-                        'Time to be announced'
-                      )}
+                      {time ? <time dateTime={time}>{time}</time> : 'Time to be announced'}
                       {!isMyEvents && (
                         <>
                           {' · '}
