@@ -35,8 +35,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Type check
+        run: pnpm typecheck
+
       - name: Lint
         run: pnpm lint
+
+      - name: Check dependencies
+        run: pnpm exec dependency-cruiser src --include-only "^src"
 
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium
