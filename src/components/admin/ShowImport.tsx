@@ -3,16 +3,23 @@
 import { Button, toast, useConfig, useDocumentInfo } from '@payloadcms/ui'
 import { useEffect, useState, type CSSProperties } from 'react'
 
-import type { ShowImportIssue, ShowImportOptions, ShowImportResult } from '@/lib/show-import/types'
+import { fillSessionDates, sessionWeekday } from '@/lib/show-import/sessionDates'
+import {
+  judgeFromFile,
+  type ShowImportIssue,
+  type ShowImportOptions,
+  type ShowImportPreview as Preview,
+  type ShowImportResult,
+} from '@/lib/show-import/types'
 
-type Preview = {
-  cats: number
-  sessions: string[]
-  judgeCodes: string[]
-  counts: Record<string, Record<string, number>>
-  errors: ShowImportIssue[]
-  warnings: ShowImportIssue[]
-  existingEvents: number
+const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** A warning when the chosen date is not the weekday the session is named after. */
+const weekdayMismatch = (session: string, date: string | undefined) => {
+  const weekday = sessionWeekday(session)
+  if (!date || weekday === undefined) return undefined
+  const actual = new Date(`${date}T12:00:00Z`).getUTCDay()
+  return actual === weekday ? undefined : `Not a ${weekdayNames[weekday]}`
 }
 
 type UserOption = { id: number; name?: string | null; email: string }
@@ -106,7 +113,21 @@ export function ShowImport() {
     setBusy(true)
     setResult(null)
     try {
-      setPreview((await send('preview')) as Preview | null)
+      const checked = (await send('preview')) as Preview | null
+      setPreview(checked)
+      // Judges from the judges sheet are chosen automatically: the existing user with that
+      // email, or a new user created from the sheet.
+      if (checked) {
+        setJudges((current) => ({
+          ...current,
+          ...Object.fromEntries(
+            Object.entries(checked.judges).map(([code, judge]) => [
+              code,
+              judge.userId ? String(judge.userId) : judgeFromFile,
+            ]),
+          ),
+        }))
+      }
     } finally {
       setBusy(false)
     }
@@ -115,7 +136,12 @@ export function ShowImport() {
   const runImport = async () => {
     if (!preview) return
     const options: ShowImportOptions = {
-      judges: Object.fromEntries(preview.judgeCodes.map((code) => [code, Number(judges[code])])),
+      judges: Object.fromEntries(
+        preview.judgeCodes.map((code) => [
+          code,
+          judges[code] === judgeFromFile ? judgeFromFile : Number(judges[code]),
+        ]),
+      ),
       stewards: Object.fromEntries(
         preview.judgeCodes.map((code) => [code, stewards[code] ? Number(stewards[code]) : null]),
       ),
@@ -145,9 +171,15 @@ export function ShowImport() {
     value: string | undefined,
     onChange: (value: string) => void,
     placeholder: string,
+    fromFile?: Preview['judges'][string],
   ) => (
     <select style={styles.input} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
       <option value="">{placeholder}</option>
+      {fromFile && !fromFile.userId && (
+        <option value={judgeFromFile}>
+          New user: {fromFile.name ? `${fromFile.name} (${fromFile.email})` : fromFile.email}
+        </option>
+      )}
       {users.map((user) => (
         <option key={user.id} value={user.id}>
           {userLabel(user)}
@@ -161,7 +193,8 @@ export function ShowImport() {
       <h3>Import cats and judging schedule</h3>
       <p style={styles.muted}>
         Upload the organizer&apos;s .xlsx file. Each session column (e.g. &quot;Sobota 1&quot;)
-        becomes one table judging event per judge code.
+        becomes one table judging event per judge code. Picking the date of one session fills in the
+        other sessions named after a day.
       </p>
 
       <div style={styles.row}>
@@ -192,6 +225,8 @@ export function ShowImport() {
       {result && (
         <p>
           Imported {result.cats} cats, {result.events} events and {result.entries} queue entries.
+          {result.catsWithOwner > 0 && ` Linked ${result.catsWithOwner} cats to their owners.`}
+          {result.createdUsers > 0 && ` Created ${result.createdUsers} new users.`}
           {result.replacedEvents > 0 && ` Replaced ${result.replacedEvents} previous events.`}
         </p>
       )}
@@ -201,6 +236,11 @@ export function ShowImport() {
           <p>
             Found <strong>{preview.cats}</strong> cats in {preview.sessions.length} sessions with
             judge codes {preview.judgeCodes.join(', ') || '–'}.
+            {preview.owners.cats > 0 &&
+              ` ${preview.owners.cats} cats have an owner email (${preview.owners.people} owners,` +
+                ` ${preview.owners.people - preview.owners.existing} new users).`}
+            {Object.keys(preview.judges).length > 0 &&
+              ' Judges from the judges sheet are chosen automatically.'}
           </p>
 
           {preview.errors.length > 0 && (
@@ -250,6 +290,7 @@ export function ShowImport() {
                             judges[code],
                             (value) => setJudges({ ...judges, [code]: value }),
                             'Choose judge',
+                            preview.judges[code],
                           )}
                         </td>
                         <td style={styles.cell}>
@@ -276,8 +317,21 @@ export function ShowImport() {
                             type="date"
                             style={styles.input}
                             value={dates[session] ?? ''}
-                            onChange={(e) => setDates({ ...dates, [session]: e.target.value })}
+                            onChange={(e) =>
+                              setDates(
+                                fillSessionDates(
+                                  preview.sessions,
+                                  { ...dates, [session]: e.target.value },
+                                  session,
+                                ),
+                              )
+                            }
                           />
+                          {weekdayMismatch(session, dates[session]) && (
+                            <div style={styles.error}>
+                              {weekdayMismatch(session, dates[session])}
+                            </div>
+                          )}
                         </td>
                       ))}
                     </tr>

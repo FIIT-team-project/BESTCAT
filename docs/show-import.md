@@ -11,11 +11,17 @@ to be saved first).
    The server maps it to plain data (`src/lib/show-import/mapRows.ts`) and returns the number of
    cats per session and judge code, errors and warnings. Nothing is saved.
 2. The admin chooses a user for each judge code (A, B, …), optionally a steward, and a date for
-   each session.
+   each session. What the file already tells is filled in automatically:
+   - judges listed in the judges sheet are preselected: the user with that email, or
+     **New user** when there is none yet,
+   - picking the date of one session named after a day (`Sobota 1`) fills in the other such
+     sessions (`Sobota 2` the same day, `Nedeľa 1` the next Sunday). A date on another weekday
+     than the session's name is flagged.
 3. **Import** sends the file again with `mode: 'import'` and these choices. The server creates:
-   - one `cats` document per row,
+   - users for judges from the judges sheet and for cat owners that do not exist yet,
+   - one `cats` document per row, linked to its owner when the row has an owner email,
    - one `events` document (`event_type: 'table'`) per session and judge code, named e.g.
-     `Sobota 1 – Judge A`,
+     `Sobota 1 – Judge A`, with `judgement_number` counting the judge's sessions on that day,
    - one `cat-event-entries` document per cat and session, with `queue_number` in catalog number
      order and status `registered`.
 
@@ -23,6 +29,11 @@ Importing again replaces the show's table judging events, their entries and thei
 refused once any entry of the show has moved past `registered`. The new data is written before the
 old data is deleted, and a failed import removes what it created, so the show stays as it was.
 Ring and BIS events are not touched.
+
+Users are matched by email. Existing users keep their data; only a missing phone number is filled
+in, because calling a cat sends an SMS to its owner. New users get a random password and **no
+email**: they set their password with "Forgot password" when they first sign in. (Users created by
+an admin in the dashboard do get a password email.)
 
 ## Spreadsheet format
 
@@ -42,6 +53,9 @@ header (case, diacritics and dots do not matter), so their order does not matter
 | `Name`                                                | no        | `cats.name`           |                 |
 | `Birthday` (`YYYY-MM-DD`, `DD-MM-YYYY`, `DD.MM.YYYY`) | no        | `cats.birthday`       |                 |
 | `WCF ID`                                              | no        | `cats.wcf_id`         |                 |
+| `Owner email`                                         | no        | `cats.owner` (user)   | `jana@mail.sk`  |
+| `Owner` / `Owner name`                                | no        | new owner's name      | `Jana Nováková` |
+| `Owner phone`                                         | no        | owner's phone number  | `0900 123 456`  |
 | any other header, e.g. `Sobota 1`                     | –         | one session           | `A`             |
 
 - **WCF group:** the `WCF Skupina` column, or the tick columns (`Adult`, `Adult Honour`, …,
@@ -50,12 +64,29 @@ header (case, diacritics and dots do not matter), so their order does not matter
 - **Sessions:** every other column whose values are all short codes (1–3 letters or digits) is a
   judging session; its header becomes the event name. An empty cell means the cat is not judged in
   that session. Other unknown columns are ignored with a warning.
+- **Show class:** must be one of the `cats.show_class` options, written as the value or the label
+  in any case (`PH Adult` or `PH_ADULT`). Unknown classes are reported when the file is checked.
+- **Owner:** linked only when `Owner email` is filled in; a name or phone without an email gives a
+  warning.
+
+### Judges sheet (optional)
+
+Any other sheet whose header row has `Code` and `Email` columns lists the judges:
+
+| Column                     | Required | Example            |
+| -------------------------- | -------- | ------------------ |
+| `Code` / `Kód` / `Písmeno` | yes      | `A`                |
+| `Email` / `E-mail`         | yes      | `judge@mail.sk`    |
+| `Name` / `Meno`            | no       | `Anna Nováková`    |
+| `Phone` / `Telefón`        | no       | `+421 900 123 456` |
+
+Judge codes without a row in this sheet are chosen by hand, as before.
 
 ## Future improvements for import file format
 
 - Keep the headers above unchanged; the order may change freely.
-- Add `Name`, `Birthday`, `WCF ID` columns (the catalog has them), and owner contact details once
-  we support importing owners.
+- Add `Name`, `Birthday`, `WCF ID` and the owner columns (the catalog has most of them), and the
+  judges sheet, so judges and owners are assigned without manual work.
 - Include "Out of competition" cats too, or confirm they are left out on purpose. In the 2024
   file, catalog numbers 45–47, 79, 83, 85, 88, 91, 92, 99, 103 and 104 are missing, and cat 3 is
   "Out of competition" in the catalog but `P.H. - WC` in the spreadsheet.
@@ -63,12 +94,12 @@ header (case, diacritics and dots do not matter), so their order does not matter
 
 ## Temporary simplifications (revisit later)
 
-- `cats.name`, `cats.birthday`, `cats.owner` and `cats.wcf_id` are optional because the spreadsheet
-  does not contain them. Make them required again once the import provides them (or the admin
-  fills them in), and decide how owners (exhibitor accounts) are created.
+- `cats.name`, `cats.birthday`, `cats.owner` and `cats.wcf_id` are optional because the current
+  spreadsheet does not contain them. Make them required again once the import provides them.
 - `events.steward` is optional; stewards can be chosen during import or set later.
 - Sessions are only distinguished by the event name (`Sobota 1 – Judge A`), there is no session
   field on events.
 - `catalog_number`, `show_class`, `wcf_group` and `category` live on `cats`, which assumes the cat
   data is recreated for every show.
-- Judges are not checked for breed qualifications; users have no roles yet.
+- Judges are not checked for breed qualifications. Users need no role: the app derives judge,
+  steward, chief steward and exhibitor from events, shows and cat owners.

@@ -1,12 +1,23 @@
 import {
   dataColumnForHeader,
+  isEmail,
   isJudgeCode,
   isTicked,
+  judgeColumnForHeader,
   requiredColumns,
+  showClassFor,
+  showClassValues,
   wcfGroupForHeader,
   type DataColumn,
+  type JudgeColumn,
 } from './columns'
-import type { ShowImportCat, ShowImportData, ShowImportIssue } from './types'
+import type {
+  ShowImportCat,
+  ShowImportContact,
+  ShowImportData,
+  ShowImportIssue,
+  ShowImportJudge,
+} from './types'
 
 /** Cell values as text, with the spreadsheet row number of each row. */
 export type SheetTable = {
@@ -25,6 +36,9 @@ const columnLabels: Record<DataColumn, string> = {
   name: 'Name',
   birthday: 'Birthday',
   wcfId: 'WCF ID',
+  ownerEmail: 'Owner email',
+  ownerName: 'Owner',
+  ownerPhone: 'Owner phone',
 }
 
 const parsePositiveInteger = (value: string) => {
@@ -112,7 +126,7 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
   }
 
   if (errors.length > 0) {
-    return { cats: [], sessions, judgeCodes: [], errors, warnings }
+    return { cats: [], sessions, judgeCodes: [], judgeContacts: {}, errors, warnings }
   }
 
   const cats: ShowImportCat[] = []
@@ -139,6 +153,30 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
 
     for (const column of ['breed', 'color', 'sex', 'showClass'] as const) {
       if (!value(column)) rowErrors.push(`"${columnLabels[column]}" is empty.`)
+    }
+
+    const showClass = showClassFor(value('showClass'))
+    if (value('showClass') && !showClass) {
+      rowErrors.push(
+        `Show class "${value('showClass')}" is not one of: ${showClassValues.join(', ')}.`,
+      )
+    }
+
+    let owner: ShowImportContact | undefined
+    const ownerEmail = value('ownerEmail').toLowerCase()
+    if (ownerEmail && !isEmail(ownerEmail)) {
+      rowErrors.push(`Owner email "${value('ownerEmail')}" is not a valid email address.`)
+    } else if (ownerEmail) {
+      owner = {
+        email: ownerEmail,
+        name: value('ownerName') || undefined,
+        phone: value('ownerPhone') || undefined,
+      }
+    } else if (value('ownerName') || value('ownerPhone')) {
+      warnings.push({
+        row,
+        message: 'The owner has no email, so the cat was not linked to an owner.',
+      })
     }
 
     const category = parsePositiveInteger(value('category'))
@@ -186,7 +224,12 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
       }
     }
 
-    if (rowErrors.length > 0 || catalogNumber === undefined || category === undefined) {
+    if (
+      rowErrors.length > 0 ||
+      catalogNumber === undefined ||
+      category === undefined ||
+      showClass === undefined
+    ) {
       errors.push(...rowErrors.map((message) => ({ row, message })))
       continue
     }
@@ -197,12 +240,13 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
       breed: value('breed'),
       color: value('color'),
       sex: value('sex'),
-      showClass: value('showClass'),
+      showClass,
       wcfGroup,
       category,
       name: value('name') || undefined,
       birthday,
       wcfId: value('wcfId') || undefined,
+      owner,
       judges,
     })
   }
@@ -215,7 +259,73 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
     cats,
     sessions,
     judgeCodes: [...judgeCodes].sort(),
+    judgeContacts: {},
     errors,
     warnings,
   }
+}
+
+/**
+ * Maps the optional judges sheet (code, name, email, phone) and adds its problems to `data`.
+ * Judges are matched to session judge codes by their code.
+ */
+export function addJudges(data: ShowImportData, { headers, rows }: SheetTable): ShowImportData {
+  const errors: ShowImportIssue[] = [...data.errors]
+  const warnings: ShowImportIssue[] = [...data.warnings]
+  const judgeContacts: Record<string, ShowImportJudge> = {}
+
+  const index = new Map<JudgeColumn, number>()
+  headers.forEach((header, position) => {
+    const column = judgeColumnForHeader(header)
+    if (column && !index.has(column)) index.set(column, position)
+  })
+
+  for (const { row, cells } of rows) {
+    const value = (column: JudgeColumn) => {
+      const position = index.get(column)
+      return position === undefined ? '' : (cells[position] ?? '').trim()
+    }
+    if (cells.every((cell) => cell.trim() === '')) continue
+
+    const code = value('code').toUpperCase()
+    const email = value('email').toLowerCase()
+    const issue = (message: string) => errors.push({ row, message: `Judges sheet: ${message}` })
+
+    if (!isJudgeCode(code)) {
+      issue(`judge code "${value('code')}" must be 1–3 letters or digits.`)
+    } else if (judgeContacts[code]) {
+      issue(`judge code ${code} is already used in row ${judgeContacts[code].row}.`)
+    } else if (!isEmail(email)) {
+      issue(`email "${value('email')}" of judge ${code} is not a valid email address.`)
+    } else {
+      judgeContacts[code] = {
+        row,
+        code,
+        email,
+        name: value('name') || undefined,
+        phone: value('phone') || undefined,
+      }
+    }
+  }
+
+  for (const code of data.judgeCodes) {
+    if (!judgeContacts[code]) {
+      warnings.push({
+        message: `Judge ${code} is not in the judges sheet; choose the judge by hand.`,
+      })
+    }
+  }
+  for (const code of Object.keys(judgeContacts)) {
+    if (!data.judgeCodes.includes(code)) {
+      warnings.push({ message: `Judge ${code} from the judges sheet has no cats assigned.` })
+    }
+  }
+
+  return { ...data, judgeContacts, errors, warnings }
+}
+
+/** Maps the cat list and, when present, the judges sheet of a show workbook. */
+export const mapWorkbook = ({ cats, judges }: { cats: SheetTable; judges?: SheetTable }) => {
+  const data = mapRows(cats)
+  return judges ? addJudges(data, judges) : data
 }

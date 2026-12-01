@@ -2,9 +2,10 @@ import { addDataAndFileToRequest, type Endpoint } from 'payload'
 
 import { isAdmin } from '../access/isAdmin'
 import { importShow, ShowImportError } from '@/lib/show-import/importShow'
-import { mapRows } from '@/lib/show-import/mapRows'
+import { findUsersByEmail } from '@/lib/show-import/contacts'
+import { mapWorkbook } from '@/lib/show-import/mapRows'
 import { readSpreadsheet, SpreadsheetError } from '@/lib/show-import/readSpreadsheet'
-import type { ShowImportData, ShowImportOptions } from '@/lib/show-import/types'
+import type { ShowImportData, ShowImportOptions, ShowImportPreview } from '@/lib/show-import/types'
 
 type ImportRequestBody = {
   /** `preview` only reads and checks the file; `import` writes the data. */
@@ -51,7 +52,7 @@ export const importShowEndpoint: Endpoint = {
 
     let data: ShowImportData
     try {
-      data = mapRows(await readSpreadsheet(req.file.data))
+      data = mapWorkbook(await readSpreadsheet(req.file.data))
     } catch (error) {
       if (error instanceof SpreadsheetError) return errorResponse(400, [error.message])
       throw error
@@ -63,15 +64,37 @@ export const importShowEndpoint: Endpoint = {
         where: { and: [{ show: { equals: show.id } }, { event_type: { equals: 'table' } }] },
         req,
       })
-      return Response.json({
+      const ownerEmails = [
+        ...new Set(data.cats.flatMap((cat) => (cat.owner ? [cat.owner.email] : []))),
+      ]
+      const judgeContacts = Object.values(data.judgeContacts)
+      const users = await findUsersByEmail(
+        req.payload,
+        [...new Set([...ownerEmails, ...judgeContacts.map((judge) => judge.email)])],
+        req,
+      )
+
+      const preview: ShowImportPreview = {
         cats: data.cats.length,
         sessions: data.sessions,
         judgeCodes: data.judgeCodes,
         counts: countCats(data),
+        judges: Object.fromEntries(
+          judgeContacts.map(({ code, email, name, phone }) => [
+            code,
+            { email, name, phone, userId: users.get(email)?.id ?? null },
+          ]),
+        ),
+        owners: {
+          cats: data.cats.filter((cat) => cat.owner).length,
+          people: ownerEmails.length,
+          existing: ownerEmails.filter((email) => users.has(email)).length,
+        },
         errors: data.errors,
         warnings: data.warnings,
         existingEvents,
-      })
+      }
+      return Response.json(preview)
     }
 
     if (!body.options) return errorResponse(400, ['Import options are missing.'])

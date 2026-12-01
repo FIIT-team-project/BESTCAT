@@ -2,7 +2,13 @@ import type { Payload, PayloadRequest } from 'payload'
 
 import type { Cat, Show } from '@/payload-types'
 
-import type { ShowImportData, ShowImportOptions, ShowImportResult } from './types'
+import { importContacts, resolveContacts } from './contacts'
+import {
+  judgeFromFile,
+  type ShowImportData,
+  type ShowImportOptions,
+  type ShowImportResult,
+} from './types'
 
 export class ShowImportError extends Error {
   constructor(public readonly problems: string[]) {
@@ -28,7 +34,11 @@ async function checkOptions(
     problems.push('The spreadsheet has errors. Fix them and upload it again.')
 
   for (const code of data.judgeCodes) {
-    if (!options.judges[code]) problems.push(`Choose a judge for code ${code}.`)
+    const judge = options.judges[code]
+    if (!judge) problems.push(`Choose a judge for code ${code}.`)
+    if (judge === judgeFromFile && !data.judgeContacts[code]) {
+      problems.push(`Judge ${code} is not in the judges sheet; choose the judge by hand.`)
+    }
   }
   for (const session of data.sessions) {
     if (!isDate(options.sessionDates[session])) problems.push(`Choose a date for "${session}".`)
@@ -142,9 +152,21 @@ export async function importShow(
     }
   }
 
-  const created = { cats: [] as number[], events: [] as number[] }
+  const created = { cats: [] as number[], events: [] as number[], users: [] as number[] }
 
   try {
+    const codesFromFile = data.judgeCodes.filter((code) => options.judges[code] === judgeFromFile)
+    const userIds = await resolveContacts(
+      payload,
+      importContacts(data, codesFromFile),
+      created.users,
+      req,
+    )
+    const judgeId = (code: string) => {
+      const judge = options.judges[code]
+      return judge === judgeFromFile ? userIds.get(data.judgeContacts[code].email)! : judge
+    }
+
     const catIds = new Map<number, number>()
     for (const cat of data.cats) {
       const doc = await payload.create({
@@ -154,19 +176,29 @@ export async function importShow(
           breed: cat.breed,
           color: cat.color,
           sex: cat.sex,
-          // Payload validates the spreadsheet value against the collection's select options.
+          // Checked against the collection's select options when the spreadsheet is mapped.
           show_class: cat.showClass as Cat['show_class'],
           wcf_group: cat.wcfGroup,
           category: cat.category,
           name: cat.name,
           birthday: cat.birthday,
           wcf_id: cat.wcfId,
+          owner: cat.owner ? userIds.get(cat.owner.email) : undefined,
         },
         depth: 0,
         req,
       })
       created.cats.push(doc.id)
       catIds.set(cat.catalogNumber, doc.id)
+    }
+
+    // Judgement number: the order of a judge's sessions on the same day (1st, 2nd, …).
+    const judgementNumbers = new Map<string, number>()
+    const judgementNumber = (session: string, code: string) => {
+      const key = `${options.sessionDates[session]} ${code}`
+      const number = (judgementNumbers.get(key) ?? 0) + 1
+      judgementNumbers.set(key, number)
+      return number
     }
 
     let entries = 0
@@ -186,7 +218,8 @@ export async function importShow(
             status: 'planned',
             // Stored like the admin date picker (dayOnly) stores dates: noon UTC.
             event_date: `${options.sessionDates[session]}T12:00:00.000Z`,
-            judge: options.judges[code],
+            judgement_number: judgementNumber(session, code),
+            judge: judgeId(code),
             steward: options.stewards?.[code] ?? undefined,
           },
           depth: 0,
@@ -221,6 +254,8 @@ export async function importShow(
       cats: created.cats.length,
       events: created.events.length,
       entries,
+      createdUsers: created.users.length,
+      catsWithOwner: data.cats.filter((cat) => cat.owner).length,
       replacedEvents: previousEvents.length,
     }
   } catch (error) {
@@ -228,6 +263,9 @@ export async function importShow(
     // Cats created before the first event have no entries yet.
     if (created.cats.length > 0) {
       await payload.delete({ collection: 'cats', where: { id: { in: created.cats } }, req })
+    }
+    if (created.users.length > 0) {
+      await payload.delete({ collection: 'users', where: { id: { in: created.users } } })
     }
     throw error
   }

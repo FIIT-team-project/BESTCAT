@@ -1,3 +1,5 @@
+import { Cats } from '@/collections/Cats'
+
 /** Lowercase, without diacritics, dots and repeated whitespace; dashes unified. */
 export const normalizeHeader = (value: string) =>
   value
@@ -25,6 +27,9 @@ export const dataColumns = {
   name: ['name', 'meno', 'cat name'],
   birthday: ['birthday', 'date of birth', 'datum narodenia'],
   wcfId: ['wcf id'],
+  ownerEmail: ['owner email', 'owner e-mail', 'email majitela', 'e-mail majitela'],
+  ownerName: ['owner', 'owner name', 'majitel', 'meno majitela'],
+  ownerPhone: ['owner phone', 'telefon majitela', 'tel majitela'],
 } as const
 
 export type DataColumn = keyof typeof dataColumns
@@ -86,3 +91,53 @@ export const isHeaderRow = (cells: string[]) => {
   const columns = new Set(cells.map(dataColumnForHeader))
   return columns.has('catalogNumber') && columns.has('breed')
 }
+
+/** Accepted headers of the optional judges sheet, already normalized. */
+export const judgeColumns = {
+  code: ['code', 'judge code', 'kod', 'pismeno'],
+  name: ['name', 'meno', 'judge', 'posudzovatel'],
+  email: ['email', 'e-mail', 'mail'],
+  phone: ['phone', 'phone number', 'telefon', 'tel', 'telefonne cislo'],
+} as const
+
+export type JudgeColumn = keyof typeof judgeColumns
+
+export const judgeColumnForHeader = (header: string): JudgeColumn | undefined => {
+  const normalized = normalizeHeader(header)
+  return (Object.keys(judgeColumns) as JudgeColumn[]).find((column) =>
+    (judgeColumns[column] as readonly string[]).includes(normalized),
+  )
+}
+
+/** True for the header row of the judges sheet. */
+export const isJudgesHeaderRow = (cells: string[]) => {
+  const columns = new Set(cells.map(judgeColumnForHeader))
+  return columns.has('code') && columns.has('email')
+}
+
+export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+
+type SelectOption = string | { label: string; value: string }
+
+const showClassField = Cats.fields.find((field) => 'name' in field && field.name === 'show_class')
+const showClassOptions: SelectOption[] =
+  showClassField && 'options' in showClassField ? (showClassField.options as SelectOption[]) : []
+
+/** Allowed show class values, as stored in the database. */
+export const showClassValues = showClassOptions.map((option) =>
+  typeof option === 'string' ? option : option.value,
+)
+
+const showClassByText = new Map(
+  showClassOptions.flatMap((option) =>
+    typeof option === 'string'
+      ? [[normalizeHeader(option), option]]
+      : [
+          [normalizeHeader(option.value), option.value],
+          [normalizeHeader(option.label), option.value],
+        ],
+  ),
+)
+
+/** The stored show class for a spreadsheet value (value or label, any case), if it is allowed. */
+export const showClassFor = (value: string) => showClassByText.get(normalizeHeader(value))

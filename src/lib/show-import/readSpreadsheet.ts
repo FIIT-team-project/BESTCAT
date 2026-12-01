@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs'
 
-import { isHeaderRow, normalizeHeader } from './columns'
+import { isHeaderRow, isJudgesHeaderRow, normalizeHeader } from './columns'
 import type { SheetTable } from './mapRows'
 
 /** The sheet with all cats; the other sheets of the current file are summaries. */
@@ -25,18 +25,34 @@ const cellToString = (value: ExcelJS.CellValue): string => {
 const rowCells = (row: ExcelJS.Row, columnCount: number) =>
   Array.from({ length: columnCount }, (_, index) => cellToString(row.getCell(index + 1).value))
 
-const findHeaderRow = (sheet: ExcelJS.Worksheet) => {
+const findHeaderRow = (sheet: ExcelJS.Worksheet, isHeader: (cells: string[]) => boolean) => {
   const last = Math.min(sheet.rowCount, headerSearchRows)
   for (let number = 1; number <= last; number++) {
-    if (isHeaderRow(rowCells(sheet.getRow(number), sheet.columnCount))) return number
+    if (isHeader(rowCells(sheet.getRow(number), sheet.columnCount))) return number
   }
   return undefined
 }
 
+const readTable = (sheet: ExcelJS.Worksheet, headerRow: number): SheetTable => {
+  const columnCount = sheet.columnCount
+  const rows: SheetTable['rows'] = []
+  for (let number = headerRow + 1; number <= sheet.rowCount; number++) {
+    rows.push({ row: number, cells: rowCells(sheet.getRow(number), columnCount) })
+  }
+  return { headers: rowCells(sheet.getRow(headerRow), columnCount), rows }
+}
+
 export class SpreadsheetError extends Error {}
 
-/** Reads the cat list sheet of an .xlsx file as text cells. */
-export async function readSpreadsheet(data: ArrayBuffer | Uint8Array): Promise<SheetTable> {
+export type ShowWorkbook = {
+  /** The cat list. */
+  cats: SheetTable
+  /** The optional judges sheet: code, name, email, phone. */
+  judges?: SheetTable
+}
+
+/** Reads the cat list sheet and the optional judges sheet of an .xlsx file as text cells. */
+export async function readSpreadsheet(data: ArrayBuffer | Uint8Array): Promise<ShowWorkbook> {
   const workbook = new ExcelJS.Workbook()
   try {
     // exceljs is typed for Node's Buffer, but accepts any binary data.
@@ -52,17 +68,27 @@ export async function readSpreadsheet(data: ArrayBuffer | Uint8Array): Promise<S
     ...workbook.worksheets,
   ]
 
+  let cats: SheetTable | undefined
+  let catSheet: ExcelJS.Worksheet | undefined
   for (const sheet of sheets) {
-    const headerRow = findHeaderRow(sheet)
+    const headerRow = findHeaderRow(sheet, isHeaderRow)
     if (headerRow === undefined) continue
-
-    const columnCount = sheet.columnCount
-    const rows: SheetTable['rows'] = []
-    for (let number = headerRow + 1; number <= sheet.rowCount; number++) {
-      rows.push({ row: number, cells: rowCells(sheet.getRow(number), columnCount) })
-    }
-    return { headers: rowCells(sheet.getRow(headerRow), columnCount), rows }
+    cats = readTable(sheet, headerRow)
+    catSheet = sheet
+    break
+  }
+  if (!cats) {
+    throw new SpreadsheetError('No sheet with a header row containing "No" and "Breed" was found.')
   }
 
-  throw new SpreadsheetError('No sheet with a header row containing "No" and "Breed" was found.')
+  let judges: SheetTable | undefined
+  for (const sheet of workbook.worksheets) {
+    if (sheet === catSheet) continue
+    const headerRow = findHeaderRow(sheet, isJudgesHeaderRow)
+    if (headerRow === undefined) continue
+    judges = readTable(sheet, headerRow)
+    break
+  }
+
+  return { cats, judges }
 }

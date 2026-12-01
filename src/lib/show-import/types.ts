@@ -1,3 +1,6 @@
+/** Option value telling the import to take the judge from the judges sheet. */
+export const judgeFromFile = 'from-file'
+
 /** One cat row of the show import spreadsheet. */
 export type ShowImportCat = {
   /** Spreadsheet row number, for error messages. */
@@ -13,8 +16,24 @@ export type ShowImportCat = {
   name?: string
   birthday?: string
   wcfId?: string
+  /** Owner of the cat; the owner is linked or created only when the email is present. */
+  owner?: ShowImportContact
   /** Judge code per session, e.g. `{ 'Sobota 1': 'B', 'Nedeľa 2': 'D' }`. */
   judges: Record<string, string>
+}
+
+/** A person from the spreadsheet, matched to a user by email. */
+export type ShowImportContact = {
+  email: string
+  name?: string
+  phone?: string
+}
+
+/** A judge from the optional judges sheet. */
+export type ShowImportJudge = ShowImportContact & {
+  /** Spreadsheet row number in the judges sheet. */
+  row: number
+  code: string
 }
 
 export type ShowImportIssue = {
@@ -30,6 +49,8 @@ export type ShowImportData = {
   sessions: string[]
   /** Judge codes used in the session columns, sorted, e.g. `['A', 'B', 'C', 'D']`. */
   judgeCodes: string[]
+  /** Judges from the optional judges sheet, by judge code. */
+  judgeContacts: Record<string, ShowImportJudge>
   /** Problems that block the import. */
   errors: ShowImportIssue[]
   /** Problems worth showing, which do not block the import. */
@@ -38,8 +59,11 @@ export type ShowImportData = {
 
 /** Choices the admin makes before importing. */
 export type ShowImportOptions = {
-  /** User ID of the judge for each judge code. */
-  judges: Record<string, number>
+  /**
+   * Judge for each judge code: a user ID, or `'from-file'` to use the judges sheet
+   * (the user with that email, created when it does not exist yet).
+   */
+  judges: Record<string, number | typeof judgeFromFile>
   /** Optional user ID of the steward for each judge code. */
   stewards?: Record<string, number | null | undefined>
   /** Date (YYYY-MM-DD) of each session. */
@@ -50,6 +74,32 @@ export type ShowImportResult = {
   cats: number
   events: number
   entries: number
+  /** Users created for judges and owners that did not exist yet. */
+  createdUsers: number
+  /** Cats linked to an owner. */
+  catsWithOwner: number
   /** Number of previously imported events of the show that were replaced. */
   replacedEvents: number
+}
+
+/** What `Check file` returns: the mapped spreadsheet, without writing anything. */
+export type ShowImportPreview = {
+  cats: number
+  sessions: string[]
+  judgeCodes: string[]
+  /** Cats per session and judge code. */
+  counts: Record<string, Record<string, number>>
+  /** Judges from the judges sheet, with the ID of the existing user with that email, if any. */
+  judges: Record<string, ShowImportContact & { userId: number | null }>
+  owners: {
+    /** Cats with an owner email. */
+    cats: number
+    /** Different owner emails. */
+    people: number
+    /** Owner emails that already belong to a user. */
+    existing: number
+  }
+  errors: ShowImportIssue[]
+  warnings: ShowImportIssue[]
+  existingEvents: number
 }

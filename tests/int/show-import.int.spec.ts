@@ -9,9 +9,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import config from '@/payload.config'
 import type { Show, User } from '@/payload-types'
 import { importShow, ShowImportError } from '@/lib/show-import/importShow'
-import { mapRows, type SheetTable } from '@/lib/show-import/mapRows'
+import ExcelJS from 'exceljs'
+
+import { addJudges, mapRows, mapWorkbook, type SheetTable } from '@/lib/show-import/mapRows'
 import { readSpreadsheet } from '@/lib/show-import/readSpreadsheet'
-import type { ShowImportData, ShowImportOptions } from '@/lib/show-import/types'
+import { fillSessionDates } from '@/lib/show-import/sessionDates'
+import { judgeFromFile, type ShowImportData, type ShowImportOptions } from '@/lib/show-import/types'
 
 const fixture = path.resolve('tests/fixtures/show-import-hrnciarovce-2024.xlsx')
 
@@ -28,7 +31,7 @@ describe('Show import spreadsheet mapping', () => {
   let data: ShowImportData
 
   beforeAll(async () => {
-    data = mapRows(await readSpreadsheet(await readFile(fixture)))
+    data = mapWorkbook(await readSpreadsheet(await readFile(fixture)))
   })
 
   it('reads every cat of the organizer spreadsheet', () => {
@@ -138,6 +141,101 @@ describe('Show import spreadsheet mapping', () => {
       { message: 'Column "Poznámka" is not recognized and was ignored.' },
     ])
   })
+
+  it('accepts show classes by value or label and rejects unknown ones', () => {
+    const result = mapRows(
+      table(
+        [...headers, 'Sobota 1'],
+        ['1', 'BLH', 'a', 'Female', 'ph adult', '1', 'Adult', 'A'],
+        ['2', 'BLH', 'a', 'Female', 'Out of competition', '1', 'Adult', 'A'],
+      ),
+    )
+    expect(result.cats.map((cat) => cat.showClass)).toEqual(['PH_ADULT'])
+    expect(result.errors).toEqual([
+      { row: 3, message: expect.stringContaining('Show class "Out of competition" is not one of') },
+    ])
+  })
+
+  it('reads owners and reports owners without a usable email', () => {
+    const result = mapRows(
+      table(
+        [...headers, 'Owner', 'Owner email', 'Owner phone', 'Sobota 1'],
+        ['1', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'Anna', 'Anna@Example.com', '0900', 'A'],
+        ['2', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'Bob', '', '0911', 'A'],
+        ['3', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'Cyril', 'not-an-email', '', 'A'],
+      ),
+    )
+    expect(result.cats.map((cat) => cat.owner)).toEqual([
+      { email: 'anna@example.com', name: 'Anna', phone: '0900' },
+      undefined,
+    ])
+    expect(result.warnings).toContainEqual({
+      row: 3,
+      message: 'The owner has no email, so the cat was not linked to an owner.',
+    })
+    expect(result.errors).toEqual([
+      { row: 4, message: 'Owner email "not-an-email" is not a valid email address.' },
+    ])
+  })
+
+  it('maps the judges sheet to judge codes', () => {
+    const cats = mapRows(
+      table(
+        [...headers, 'Sobota 1'],
+        ['1', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'A'],
+        ['2', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'B'],
+      ),
+    )
+    const result = addJudges(
+      cats,
+      table(
+        ['Kód', 'Meno', 'E-mail', 'Telefón'],
+        ['a', 'Anna Judge', 'Anna@example.com', '+421900'],
+        ['A', 'Again', 'again@example.com', ''],
+        ['C', 'Unused', 'c@example.com', ''],
+      ),
+    )
+    expect(result.judgeContacts).toEqual({
+      A: { row: 2, code: 'A', name: 'Anna Judge', email: 'anna@example.com', phone: '+421900' },
+      C: { row: 4, code: 'C', name: 'Unused', email: 'c@example.com', phone: undefined },
+    })
+    expect(result.errors).toEqual([
+      { row: 3, message: 'Judges sheet: judge code A is already used in row 2.' },
+    ])
+    expect(result.warnings).toEqual([
+      { message: 'Judge B is not in the judges sheet; choose the judge by hand.' },
+      { message: 'Judge C from the judges sheet has no cats assigned.' },
+    ])
+  })
+
+  it('finds the judges sheet in the workbook', async () => {
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load((await readFile(fixture)) as unknown as ArrayBuffer)
+    const sheet = workbook.addWorksheet('Judges')
+    sheet.addRow(['Code', 'Name', 'Email', 'Phone'])
+    sheet.addRow(['A', 'Anna Judge', 'anna@example.com', '0900 123 456'])
+
+    const result = mapWorkbook(
+      await readSpreadsheet(new Uint8Array(await workbook.xlsx.writeBuffer())),
+    )
+    expect(result.cats).toHaveLength(110)
+    expect(result.judgeContacts.A).toMatchObject({ name: 'Anna Judge', email: 'anna@example.com' })
+  })
+
+  it('fills in the dates of sessions named after a day', () => {
+    const sessions = ['Sobota 1', 'Sobota 2', 'Nedeľa 1', 'Extra']
+    expect(
+      fillSessionDates(
+        sessions,
+        { 'Sobota 1': '2024-12-28', 'Sobota 2': '2024-12-01' },
+        'Sobota 1',
+      ),
+    ).toEqual({ 'Sobota 1': '2024-12-28', 'Sobota 2': '2024-12-01', 'Nedeľa 1': '2024-12-29' })
+    // A date on another weekday than the session's name fills in nothing.
+    expect(fillSessionDates(sessions, { 'Sobota 1': '2024-12-27' }, 'Sobota 1')).toEqual({
+      'Sobota 1': '2024-12-27',
+    })
+  })
 })
 
 describe('Show import into the database', () => {
@@ -206,7 +304,7 @@ describe('Show import into the database', () => {
       },
     })
 
-    data = mapRows(await readSpreadsheet(await readFile(fixture)))
+    data = mapWorkbook(await readSpreadsheet(await readFile(fixture)))
     options = {
       judges: Object.fromEntries(judges.map((judge, index) => ['ABCD'[index], judge.id])),
       stewards: { A: judges[1].id },
@@ -309,5 +407,127 @@ describe('Show import into the database', () => {
 
     const { token: userToken } = await login('users', judges[0].email)
     expect((await post(userToken!)).status).toBe(403)
+  })
+
+  it('assigns judges from the judges sheet and links owners, creating missing users', async () => {
+    const newShow = await payload.create({
+      collection: 'shows',
+      data: {
+        chief_steward: judges[0].id,
+        organization: 'WCF',
+        show_name: 'Show with contacts',
+        city: 'Bratislava',
+        country: 'Slovakia',
+        license_number: 'L#1',
+        start_date: '2024-12-28',
+        end_date: '2024-12-29',
+        is_active: false,
+      },
+    })
+    const owner = await payload.create({
+      collection: 'users',
+      data: { email: 'owner@example.com', password: 'test-password', name: 'Existing owner' },
+    })
+
+    const imported = addJudges(
+      mapRows(
+        table(
+          [...headers, 'Owner', 'Owner email', 'Owner phone', 'Sobota 1', 'Sobota 2', 'Nedeľa 1'],
+          [
+            '1',
+            'BLH',
+            'a',
+            'Female',
+            'CAC',
+            '1',
+            'Adult',
+            'X',
+            'owner@example.com',
+            '0900',
+            'A',
+            'B',
+            'A',
+          ],
+          [
+            '2',
+            'BLH',
+            'a',
+            'Male',
+            'CAC',
+            '1',
+            'Adult',
+            'New',
+            'new@example.com',
+            '0911',
+            'B',
+            'A',
+            'B',
+          ],
+        ),
+      ),
+      table(
+        ['Code', 'Name', 'Email'],
+        ['A', 'Judge A', judges[0].email],
+        ['B', 'Brand new judge', 'new-judge@example.com'],
+      ),
+    )
+    expect(imported.errors).toEqual([])
+
+    const result = await importShow(payload, {
+      show: newShow,
+      data: imported,
+      options: {
+        judges: { A: judgeFromFile, B: judgeFromFile },
+        sessionDates: {
+          'Sobota 1': '2024-12-28',
+          'Sobota 2': '2024-12-28',
+          'Nedeľa 1': '2024-12-29',
+        },
+      },
+    })
+    expect(result).toMatchObject({
+      cats: 2,
+      events: 6,
+      entries: 6,
+      createdUsers: 2,
+      catsWithOwner: 2,
+    })
+
+    const { docs: events } = await payload.find({
+      collection: 'events',
+      where: { show: { equals: newShow.id } },
+      sort: 'id',
+      depth: 1,
+      limit: 0,
+    })
+    const summary = events.map((event) => [
+      event.name,
+      typeof event.judge === 'object' ? event.judge.email : event.judge,
+      event.judgement_number,
+    ])
+    expect(summary).toEqual([
+      ['Sobota 1 – Judge A', judges[0].email, 1],
+      ['Sobota 1 – Judge B', 'new-judge@example.com', 1],
+      ['Sobota 2 – Judge A', judges[0].email, 2],
+      ['Sobota 2 – Judge B', 'new-judge@example.com', 2],
+      ['Nedeľa 1 – Judge A', judges[0].email, 1],
+      ['Nedeľa 1 – Judge B', 'new-judge@example.com', 1],
+    ])
+
+    const { docs: cats } = await payload.find({
+      collection: 'cats',
+      where: { catalog_number: { in: [1, 2] }, owner: { exists: true } },
+      sort: 'catalog_number',
+      depth: 1,
+    })
+    expect(cats.map((cat) => typeof cat.owner === 'object' && cat.owner?.email)).toEqual([
+      'owner@example.com',
+      'new@example.com',
+    ])
+    // The existing owner keeps their name and gets the missing phone number for SMS calls.
+    expect(await payload.findByID({ collection: 'users', id: owner.id })).toMatchObject({
+      name: 'Existing owner',
+      phone_number: '0900',
+    })
   })
 })
