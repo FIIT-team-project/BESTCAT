@@ -95,12 +95,6 @@ export default async function CatProgressPage({
                   <dd>{entry.place}.</dd>
                 </>
               )}
-              {entry.text_rating && (
-                <>
-                  <dt className="text-muted-foreground">Comment</dt>
-                  <dd className="whitespace-pre-line">{entry.text_rating}</dd>
-                </>
-              )}
             </dl>
           ) : (
             <p className="text-muted-foreground">Not rated yet.</p>

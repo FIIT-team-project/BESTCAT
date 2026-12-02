@@ -76,7 +76,6 @@ export default async function RateEntryPage({
           title: entry.title,
           score: entry.score,
           place: entry.place,
-          text_rating: entry.text_rating,
         }}
         eventId={eventId}
       />

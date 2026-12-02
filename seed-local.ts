@@ -51,7 +51,6 @@ const event = await payload.create({
     event_type: 'table',
     event_date: '2026-12-28',
     status: 'planned',
-    judgement_number: 1,
   },
 })
 
