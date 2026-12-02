@@ -73,7 +73,6 @@ export async function rateAction(_state: RatingState, data: FormData): Promise<R
       title: getText(data, 'title'),
       score,
       place,
-      text_rating: getText(data, 'text_rating'),
     })
   } catch (error) {
     if (error instanceof QueueError) return { error: error.message }

@@ -10,7 +10,7 @@ import type { CatEventEntry } from '@/payload-types'
 import { rateAction } from '../../../actions'
 
 type Props = {
-  entry: Pick<CatEventEntry, 'id' | 'title' | 'score' | 'place' | 'text_rating'>
+  entry: Pick<CatEventEntry, 'id' | 'title' | 'score' | 'place'>
   eventId: number
 }
 
@@ -51,17 +51,6 @@ export function RatingForm({ entry, eventId }: Props) {
             />
           </Field>
         </div>
-        <Field>
-          <FieldLabel htmlFor="text_rating">Text rating</FieldLabel>
-          <textarea
-            id="text_rating"
-            name="text_rating"
-            rows={8}
-            placeholder="Enter text rating of the current cat…"
-            defaultValue={entry.text_rating ?? ''}
-            className="w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          />
-        </Field>
         <FieldError>{state.error}</FieldError>
         <Field>
           <Button type="submit" disabled={pending}>

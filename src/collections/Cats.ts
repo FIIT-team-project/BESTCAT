@@ -92,9 +92,5 @@ export const Cats: CollectionConfig = {
       type: 'number',
       min: 1,
     },
-    {
-      name: 'ring_type',
-      type: 'text',
-    },
   ],
 }

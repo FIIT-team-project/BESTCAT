@@ -143,7 +143,7 @@ export async function markEntryAbsent(
   })
 }
 
-export type RatingInput = Pick<CatEventEntry, 'title' | 'score' | 'place' | 'text_rating'>
+export type RatingInput = Pick<CatEventEntry, 'title' | 'score' | 'place'>
 
 /** Loads an entry for the judge's rating page. */
 export const findEntryForJudge = (

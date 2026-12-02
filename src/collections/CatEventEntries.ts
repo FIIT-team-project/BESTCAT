@@ -86,10 +86,6 @@ export const CatEventEntries: CollectionConfig = {
           min: 0,
           max: 10,
         },
-        {
-          name: 'text_rating',
-          type: 'textarea',
-        },
       ],
     },
   ],

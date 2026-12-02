@@ -35,8 +35,8 @@ const show = await payload.create({
     city: 'Bratislava',
     country: 'Slovakia',
     license_number: 'L#244205',
-    date_from: '2026-12-28',
-    date_to: '2026-12-29',
+    start_date: '2026-12-28',
+    end_date: '2026-12-29',
     is_active: true,
   },
 })
@@ -50,7 +50,7 @@ const event = await payload.create({
     name: 'Table 3',
     event_type: 'table',
     event_date: '2026-12-28',
-    judgement_number: 1,
+    status: 'planned',
   },
 })
 
