@@ -84,3 +84,19 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Build and publish seeded develop image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.develop
+          platforms: linux/amd64
+          build-args: PRODUCTION_IMAGE=ghcr.io/fiit-team-project/bestcat:${{ github.sha }}
+          push: true
+          tags: |
+            ghcr.io/fiit-team-project/bestcat:develop
+            ghcr.io/fiit-team-project/bestcat:develop-${{ github.sha }}
+          cache-from: |
+            type=gha
+            type=gha,scope=develop
+          cache-to: type=gha,scope=develop,mode=max

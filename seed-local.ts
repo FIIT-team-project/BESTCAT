@@ -1,10 +1,9 @@
-// Local demo data. Run with: pnpm payload run seed-local.ts (after deleting payload.db)
+// Run against an empty database with: pnpm payload run seed-local.ts
 // Accounts (password test-password):
 //   owner@example.com   – exhibitor, sees /my-cats
 //   judge@example.com   – judge of "Table 3", opens /events/1 and rates cats
 //   steward@example.com – steward of "Table 3", opens /events/1 and calls cats
 //   admin@example.com   – admin panel /admin
-// Do not commit this file.
 import config from '@payload-config'
 import { getPayload } from 'payload'
 
@@ -90,4 +89,4 @@ for (const [index, cat] of cats.entries()) {
 }
 
 payload.logger.info(`Seeded. Queue: http://localhost:3000/events/${event.id}`)
-process.exit(0)
+await payload.destroy()
