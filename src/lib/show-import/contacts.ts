@@ -38,8 +38,8 @@ export async function findUsersByEmail(
 /**
  * Finds a user for every contact by email and creates the missing ones.
  *
- * New users get a random password and no email: they set their own password with
- * "Forgot password" when they first sign in. Existing users keep their data; only a missing
+ * New users get a random password; once the import succeeds, `importShow` emails them a link to
+ * set their own password. Existing users keep their data; only a missing
  * phone number is filled in, because calling a cat sends an SMS to its owner.
  */
 export async function resolveContacts(
@@ -67,7 +67,8 @@ export async function resolveContacts(
       continue
     }
 
-    // Created without the admin's request, so the Users hook does not send a password email.
+    // Created without the admin's request, so the Users hook does not email them yet: if the
+    // import fails, these users are deleted again and must not have been invited.
     const user = await payload.create({
       collection: 'users',
       data: {

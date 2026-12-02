@@ -101,6 +101,40 @@ async function deleteEvents(payload: Payload, eventIds: number[], req?: Partial<
 }
 
 /**
+ * Sends new users the password reset email, so they choose their own password.
+ * Sent only after the import succeeded; a failed email is logged and does not undo the import.
+ */
+async function sendPasswordEmails(
+  payload: Payload,
+  userIds: number[],
+  req?: Partial<PayloadRequest>,
+) {
+  if (userIds.length === 0) return 0
+  const { docs } = await payload.find({
+    collection: 'users',
+    where: { id: { in: userIds } },
+    depth: 0,
+    limit: 0,
+    pagination: false,
+    req,
+  })
+
+  let sent = 0
+  for (const user of docs) {
+    try {
+      await payload.forgotPassword({ collection: 'users', data: { email: user.email }, req })
+      sent++
+    } catch (error) {
+      payload.logger.error({
+        err: error,
+        msg: `Unable to send the password email to ${user.email}.`,
+      })
+    }
+  }
+  return sent
+}
+
+/**
  * Creates the cats, table judging events and queue entries of a show from imported data.
  *
  * Events previously imported into the show are replaced, together with their entries and cats.
@@ -181,7 +215,8 @@ export async function importShow(
           wcf_group: cat.wcfGroup,
           category: cat.category,
           name: cat.name,
-          birthday: cat.birthday,
+          // Stored like the admin date picker (dayOnly) stores dates: noon UTC.
+          birthday: cat.birthday ? `${cat.birthday}T12:00:00.000Z` : undefined,
           wcf_id: cat.wcfId,
           owner: cat.owner ? userIds.get(cat.owner.email) : undefined,
         },
@@ -190,15 +225,6 @@ export async function importShow(
       })
       created.cats.push(doc.id)
       catIds.set(cat.catalogNumber, doc.id)
-    }
-
-    // Judgement number: the order of a judge's sessions on the same day (1st, 2nd, …).
-    const judgementNumbers = new Map<string, number>()
-    const judgementNumber = (session: string, code: string) => {
-      const key = `${options.sessionDates[session]} ${code}`
-      const number = (judgementNumbers.get(key) ?? 0) + 1
-      judgementNumbers.set(key, number)
-      return number
     }
 
     let entries = 0
@@ -218,7 +244,6 @@ export async function importShow(
             status: 'planned',
             // Stored like the admin date picker (dayOnly) stores dates: noon UTC.
             event_date: `${options.sessionDates[session]}T12:00:00.000Z`,
-            judgement_number: judgementNumber(session, code),
             judge: judgeId(code),
             steward: options.stewards?.[code] ?? undefined,
           },
@@ -250,11 +275,14 @@ export async function importShow(
       req,
     )
 
+    const invitedUsers = await sendPasswordEmails(payload, created.users, req)
+
     return {
       cats: created.cats.length,
       events: created.events.length,
       entries,
       createdUsers: created.users.length,
+      invitedUsers,
       catsWithOwner: data.cats.filter((cat) => cat.owner).length,
       replacedEvents: previousEvents.length,
     }

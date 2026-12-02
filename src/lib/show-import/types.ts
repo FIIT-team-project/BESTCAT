@@ -76,6 +76,8 @@ export type ShowImportResult = {
   entries: number
   /** Users created for judges and owners that did not exist yet. */
   createdUsers: number
+  /** New users who were sent the email to set their password. */
+  invitedUsers: number
   /** Cats linked to an owner. */
   catsWithOwner: number
   /** Number of previously imported events of the show that were replaced. */
@@ -98,6 +100,8 @@ export type ShowImportPreview = {
     people: number
     /** Owner emails that already belong to a user. */
     existing: number
+    /** Owners without a user yet; the import creates them and emails them. */
+    new: ShowImportContact[]
   }
   errors: ShowImportIssue[]
   warnings: ShowImportIssue[]

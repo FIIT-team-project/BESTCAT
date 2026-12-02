@@ -1,6 +1,13 @@
 'use client'
 
-import { Button, toast, useConfig, useDocumentInfo } from '@payloadcms/ui'
+import {
+  Button,
+  ConfirmationModal,
+  toast,
+  useConfig,
+  useDocumentInfo,
+  useModal,
+} from '@payloadcms/ui'
 import { useEffect, useState, type CSSProperties } from 'react'
 
 import { fillSessionDates, sessionWeekday } from '@/lib/show-import/sessionDates'
@@ -46,6 +53,11 @@ const styles = {
 
 const issueText = ({ row, message }: ShowImportIssue) => (row ? `Row ${row}: ${message}` : message)
 
+const confirmModalSlug = 'show-import-confirm'
+
+const contactLabel = ({ name, email }: { name?: string; email: string }) =>
+  name ? `${name} (${email})` : email
+
 const userLabel = (user: UserOption) => (user.name ? `${user.name} (${user.email})` : user.email)
 
 const responseErrors = async (response: Response) => {
@@ -73,6 +85,7 @@ export function ShowImport() {
   const [requestErrors, setRequestErrors] = useState<string[]>([])
   const [result, setResult] = useState<ShowImportResult | null>(null)
   const [busy, setBusy] = useState(false)
+  const { openModal } = useModal()
 
   useEffect(() => {
     if (!id) return
@@ -162,6 +175,32 @@ export function ShowImport() {
     }
   }
 
+  // Everything the import will do, shown for a final confirmation before anything is written.
+  const newJudges = preview
+    ? preview.judgeCodes.flatMap((code) =>
+        judges[code] === judgeFromFile && preview.judges[code] ? [preview.judges[code]] : [],
+      )
+    : []
+  const newUsers = [
+    ...new Map(
+      [...newJudges, ...(preview?.owners.new ?? [])].map((user) => [user.email, user]),
+    ).values(),
+  ]
+  const eventCount = preview
+    ? preview.sessions.reduce(
+        (sum, session) =>
+          sum + preview.judgeCodes.filter((code) => preview.counts[session]?.[code]).length,
+        0,
+      )
+    : 0
+  const entryCount = preview
+    ? preview.sessions.reduce(
+        (sum, session) =>
+          sum + Object.values(preview.counts[session] ?? {}).reduce((a, b) => a + b, 0),
+        0,
+      )
+    : 0
+
   const missingChoices =
     !preview ||
     preview.judgeCodes.some((code) => !judges[code]) ||
@@ -176,9 +215,7 @@ export function ShowImport() {
     <select style={styles.input} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
       <option value="">{placeholder}</option>
       {fromFile && !fromFile.userId && (
-        <option value={judgeFromFile}>
-          New user: {fromFile.name ? `${fromFile.name} (${fromFile.email})` : fromFile.email}
-        </option>
+        <option value={judgeFromFile}>New user: {contactLabel(fromFile)}</option>
       )}
       {users.map((user) => (
         <option key={user.id} value={user.id}>
@@ -226,7 +263,9 @@ export function ShowImport() {
         <p>
           Imported {result.cats} cats, {result.events} events and {result.entries} queue entries.
           {result.catsWithOwner > 0 && ` Linked ${result.catsWithOwner} cats to their owners.`}
-          {result.createdUsers > 0 && ` Created ${result.createdUsers} new users.`}
+          {result.createdUsers > 0 &&
+            ` Created ${result.createdUsers} new users and emailed ${result.invitedUsers} of them` +
+              ' a link to set their password.'}
           {result.replacedEvents > 0 && ` Replaced ${result.replacedEvents} previous events.`}
         </p>
       )}
@@ -346,9 +385,57 @@ export function ShowImport() {
                 </p>
               )}
 
-              <Button disabled={missingChoices || busy} onClick={runImport} margin={false}>
+              <Button
+                disabled={missingChoices || busy}
+                onClick={() => openModal(confirmModalSlug)}
+                margin={false}
+              >
                 Import
               </Button>
+
+              <ConfirmationModal
+                modalSlug={confirmModalSlug}
+                heading="Import this file?"
+                confirmLabel={
+                  newUsers.length > 0 ? `Import and email ${newUsers.length} people` : 'Import'
+                }
+                confirmingLabel="Importing…"
+                onConfirm={runImport}
+                body={
+                  <div>
+                    <p>
+                      File: <strong>{file?.name}</strong>
+                    </p>
+                    <ul>
+                      <li>
+                        {preview.cats} cats, {eventCount} judging events and {entryCount} queue
+                        entries
+                      </li>
+                      {preview.existingEvents > 0 && (
+                        <li style={styles.error}>
+                          Replaces {preview.existingEvents} existing table judging events with their
+                          queue entries and cats
+                        </li>
+                      )}
+                    </ul>
+                    {newUsers.length > 0 ? (
+                      <>
+                        <p style={styles.error}>
+                          {newUsers.length} new users will be created and each of them will get an
+                          email with a link to set their password. Emails cannot be taken back.
+                        </p>
+                        <ul style={{ maxHeight: '12rem', overflowY: 'auto' }}>
+                          {newUsers.map((user) => (
+                            <li key={user.email}>{contactLabel(user)}</li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <p>No new users will be created and no emails will be sent.</p>
+                    )}
+                  </div>
+                }
+              />
             </>
           )}
         </>

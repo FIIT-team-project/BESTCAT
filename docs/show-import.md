@@ -17,11 +17,15 @@ to be saved first).
    - picking the date of one session named after a day (`Sobota 1`) fills in the other such
      sessions (`Sobota 2` the same day, `Nedeľa 1` the next Sunday). A date on another weekday
      than the session's name is flagged.
-3. **Import** sends the file again with `mode: 'import'` and these choices. The server creates:
+3. **Import** first opens a confirmation with the file name, the number of cats, events and queue
+   entries, the events it replaces, and every new user who will be emailed. Nothing is written until
+   the admin confirms, so a wrong file cannot send emails by a single click.
+4. After confirming, the import sends the file again with `mode: 'import'` and these choices.
+   The server creates:
    - users for judges from the judges sheet and for cat owners that do not exist yet,
    - one `cats` document per row, linked to its owner when the row has an owner email,
    - one `events` document (`event_type: 'table'`) per session and judge code, named e.g.
-     `Sobota 1 – Judge A`, with `judgement_number` counting the judge's sessions on that day,
+     `Sobota 1 – Judge A`,
    - one `cat-event-entries` document per cat and session, with `queue_number` in catalog number
      order and status `registered`.
 
@@ -31,9 +35,10 @@ old data is deleted, and a failed import removes what it created, so the show st
 Ring and BIS events are not touched.
 
 Users are matched by email. Existing users keep their data; only a missing phone number is filled
-in, because calling a cat sends an SMS to its owner. New users get a random password and **no
-email**: they set their password with "Forgot password" when they first sign in. (Users created by
-an admin in the dashboard do get a password email.)
+in, because calling a cat sends an SMS to its owner. New users get a random password, and after the
+import succeeds each of them receives the password reset email with a link to set their own
+password (the same email users created in the dashboard get). Without `SMTP_HOST` the emails are
+only written to the server log. A failed email is logged and does not undo the import.
 
 ## Spreadsheet format
 

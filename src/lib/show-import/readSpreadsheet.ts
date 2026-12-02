@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream'
+
 import ExcelJS from 'exceljs'
 
 import { isHeaderRow, isJudgesHeaderRow, normalizeHeader } from './columns'
@@ -22,24 +24,59 @@ const cellToString = (value: ExcelJS.CellValue): string => {
   return String(value)
 }
 
-const rowCells = (row: ExcelJS.Row, columnCount: number) =>
-  Array.from({ length: columnCount }, (_, index) => cellToString(row.getCell(index + 1).value))
-
-const findHeaderRow = (sheet: ExcelJS.Worksheet, isHeader: (cells: string[]) => boolean) => {
-  const last = Math.min(sheet.rowCount, headerSearchRows)
-  for (let number = 1; number <= last; number++) {
-    if (isHeader(rowCells(sheet.getRow(number), sheet.columnCount))) return number
-  }
-  return undefined
+type Sheet = {
+  name: string
+  /** Only rows that contain something, with their spreadsheet row numbers. */
+  rows: { row: number; cells: string[] }[]
 }
 
-const readTable = (sheet: ExcelJS.Worksheet, headerRow: number): SheetTable => {
-  const columnCount = sheet.columnCount
-  const rows: SheetTable['rows'] = []
-  for (let number = headerRow + 1; number <= sheet.rowCount; number++) {
-    rows.push({ row: number, cells: rowCells(sheet.getRow(number), columnCount) })
+/**
+ * Reads every sheet as text cells.
+ *
+ * Uses the streaming reader, which skips drawings and charts: the regular reader crashes on charts
+ * written by some generators (e.g. Python's openpyxl), and the organizer's file is script-generated.
+ */
+async function readSheets(data: ArrayBuffer | Uint8Array): Promise<Sheet[]> {
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(
+    Readable.from([Buffer.from(data as Uint8Array)]),
+    {
+      entries: 'emit',
+      sharedStrings: 'cache',
+      styles: 'cache',
+      hyperlinks: 'ignore',
+      worksheets: 'emit',
+    },
+  )
+
+  const sheets: Sheet[] = []
+  for await (const worksheet of reader) {
+    const rows: Sheet['rows'] = []
+    for await (const row of worksheet) {
+      const cells: string[] = []
+      row.eachCell({ includeEmpty: true }, (cell, column) => {
+        cells[column - 1] = cellToString(cell.value)
+      })
+      rows.push({ row: row.number, cells: Array.from(cells, (cell) => cell ?? '') })
+    }
+    // The sheet name is unknown when the workbook part comes after the sheets in the file.
+    sheets.push({ name: (worksheet as unknown as { name?: string }).name ?? '', rows })
   }
-  return { headers: rowCells(sheet.getRow(headerRow), columnCount), rows }
+  return sheets
+}
+
+const findHeaderRow = (sheet: Sheet, isHeader: (cells: string[]) => boolean) =>
+  sheet.rows.find(({ row, cells }) => row <= headerSearchRows && isHeader(cells))
+
+const readTable = (sheet: Sheet, header: Sheet['rows'][number]): SheetTable => {
+  const columnCount = Math.max(...sheet.rows.map(({ cells }) => cells.length))
+  const pad = (cells: string[]) =>
+    Array.from({ length: columnCount }, (_, index) => cells[index] ?? '')
+  return {
+    headers: pad(header.cells),
+    rows: sheet.rows
+      .filter(({ row }) => row > header.row)
+      .map(({ row, cells }) => ({ row, cells: pad(cells) })),
+  }
 }
 
 export class SpreadsheetError extends Error {}
@@ -53,27 +90,24 @@ export type ShowWorkbook = {
 
 /** Reads the cat list sheet and the optional judges sheet of an .xlsx file as text cells. */
 export async function readSpreadsheet(data: ArrayBuffer | Uint8Array): Promise<ShowWorkbook> {
-  const workbook = new ExcelJS.Workbook()
+  let worksheets: Sheet[]
   try {
-    // exceljs is typed for Node's Buffer, but accepts any binary data.
-    await workbook.xlsx.load(data as unknown as ArrayBuffer)
+    worksheets = await readSheets(data)
   } catch {
     throw new SpreadsheetError('The file is not a valid .xlsx spreadsheet.')
   }
 
   const sheets = [
-    ...workbook.worksheets.filter((sheet) =>
-      preferredSheetNames.includes(normalizeHeader(sheet.name)),
-    ),
-    ...workbook.worksheets,
+    ...worksheets.filter((sheet) => preferredSheetNames.includes(normalizeHeader(sheet.name))),
+    ...worksheets,
   ]
 
   let cats: SheetTable | undefined
-  let catSheet: ExcelJS.Worksheet | undefined
+  let catSheet: Sheet | undefined
   for (const sheet of sheets) {
-    const headerRow = findHeaderRow(sheet, isHeaderRow)
-    if (headerRow === undefined) continue
-    cats = readTable(sheet, headerRow)
+    const header = findHeaderRow(sheet, isHeaderRow)
+    if (!header) continue
+    cats = readTable(sheet, header)
     catSheet = sheet
     break
   }
@@ -82,11 +116,11 @@ export async function readSpreadsheet(data: ArrayBuffer | Uint8Array): Promise<S
   }
 
   let judges: SheetTable | undefined
-  for (const sheet of workbook.worksheets) {
+  for (const sheet of worksheets) {
     if (sheet === catSheet) continue
-    const headerRow = findHeaderRow(sheet, isJudgesHeaderRow)
-    if (headerRow === undefined) continue
-    judges = readTable(sheet, headerRow)
+    const header = findHeaderRow(sheet, isJudgesHeaderRow)
+    if (!header) continue
+    judges = readTable(sheet, header)
     break
   }
 

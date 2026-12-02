@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createLocalReq, getPayload, handleEndpoints, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import config from '@/payload.config'
 import type { Show, User } from '@/payload-types'
@@ -222,6 +222,17 @@ describe('Show import spreadsheet mapping', () => {
     expect(result.judgeContacts.A).toMatchObject({ name: 'Anna Judge', email: 'anna@example.com' })
   })
 
+  it('reads files with charts written by openpyxl, which the regular exceljs reader rejects', async () => {
+    const result = mapWorkbook(
+      await readSpreadsheet(await readFile('tests/fixtures/show-import-openpyxl-chart.xlsx')),
+    )
+    expect(result.errors).toEqual([])
+    expect(result.cats.map((cat) => [cat.catalogNumber, cat.judges])).toEqual([
+      [1, { 'Sobota 1': 'A' }],
+      [2, { 'Sobota 1': 'B' }],
+    ])
+  })
+
   it('fills in the dates of sessions named after a day', () => {
     const sessions = ['Sobota 1', 'Sobota 2', 'Nedeľa 1', 'Extra']
     expect(
@@ -401,6 +412,7 @@ describe('Show import into the database', () => {
       sessions,
       judgeCodes: ['A', 'B', 'C', 'D'],
       counts: { 'Sobota 1': { A: 29, B: 28, C: 28, D: 25 } },
+      owners: { cats: 0, people: 0, existing: 0, new: [] },
       errors: [],
       existingEvents: 1,
     })
@@ -473,6 +485,7 @@ describe('Show import into the database', () => {
     )
     expect(imported.errors).toEqual([])
 
+    const sendEmail = vi.spyOn(payload.email, 'sendEmail')
     const result = await importShow(payload, {
       show: newShow,
       data: imported,
@@ -490,8 +503,14 @@ describe('Show import into the database', () => {
       events: 6,
       entries: 6,
       createdUsers: 2,
+      invitedUsers: 2,
       catsWithOwner: 2,
     })
+
+    // Only the new users are emailed a link to set their password.
+    const recipients = sendEmail.mock.calls.map(([message]) => message.to)
+    sendEmail.mockRestore()
+    expect(recipients.sort()).toEqual(['new-judge@example.com', 'new@example.com'])
 
     const { docs: events } = await payload.find({
       collection: 'events',
@@ -503,15 +522,14 @@ describe('Show import into the database', () => {
     const summary = events.map((event) => [
       event.name,
       typeof event.judge === 'object' ? event.judge.email : event.judge,
-      event.judgement_number,
     ])
     expect(summary).toEqual([
-      ['Sobota 1 – Judge A', judges[0].email, 1],
-      ['Sobota 1 – Judge B', 'new-judge@example.com', 1],
-      ['Sobota 2 – Judge A', judges[0].email, 2],
-      ['Sobota 2 – Judge B', 'new-judge@example.com', 2],
-      ['Nedeľa 1 – Judge A', judges[0].email, 1],
-      ['Nedeľa 1 – Judge B', 'new-judge@example.com', 1],
+      ['Sobota 1 – Judge A', judges[0].email],
+      ['Sobota 1 – Judge B', 'new-judge@example.com'],
+      ['Sobota 2 – Judge A', judges[0].email],
+      ['Sobota 2 – Judge B', 'new-judge@example.com'],
+      ['Nedeľa 1 – Judge A', judges[0].email],
+      ['Nedeľa 1 – Judge B', 'new-judge@example.com'],
     ])
 
     const { docs: cats } = await payload.find({

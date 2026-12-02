@@ -89,6 +89,9 @@ export const importShowEndpoint: Endpoint = {
           cats: data.cats.filter((cat) => cat.owner).length,
           people: ownerEmails.length,
           existing: ownerEmails.filter((email) => users.has(email)).length,
+          new: ownerEmails
+            .filter((email) => !users.has(email))
+            .map((email) => data.cats.find((cat) => cat.owner?.email === email)!.owner!),
         },
         errors: data.errors,
         warnings: data.warnings,
