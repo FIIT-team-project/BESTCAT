@@ -6,13 +6,14 @@ import type { User } from '@/payload-types'
 
 import type { ShowImportContact, ShowImportData } from './types'
 
-/** Judges from the judges sheet and cat owners, one per email. */
-export function importContacts(data: ShowImportData, judgeCodes: string[]) {
+/** Judges and stewards from the judges sheet and cat owners, one per email. */
+export function importContacts(data: ShowImportData, judgeCodes: string[], stewardCodes: string[]) {
   const contacts = new Map<string, ShowImportContact>()
   const add = (contact: ShowImportContact | undefined) => {
     if (contact && !contacts.has(contact.email)) contacts.set(contact.email, contact)
   }
   for (const code of judgeCodes) add(data.judgeContacts[code])
+  for (const code of stewardCodes) add(data.judgeContacts[code]?.steward)
   for (const cat of data.cats) add(cat.owner)
   return contacts
 }

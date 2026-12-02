@@ -12,17 +12,18 @@ to be saved first).
    cats per session and judge code, errors and warnings. Nothing is saved.
 2. The admin chooses a user for each judge code (A, B, …), optionally a steward, and a date for
    each session. What the file already tells is filled in automatically:
-   - judges listed in the judges sheet are preselected: the user with that email, or
-     **New user** when there is none yet,
-   - picking the date of one session named after a day (`Sobota 1`) fills in the other such
-     sessions (`Sobota 2` the same day, `Nedeľa 1` the next Sunday). A date on another weekday
-     than the session's name is flagged.
+   - judges and their stewards listed in the judges sheet are preselected: the user with that
+     email, or **New user** when there is none yet,
+   - sessions named after a day (`Sobota 1`, `Nedeľa 2`) get the date of that day between the
+     show's start and end date,
+   - otherwise, picking the date of one such session fills in the others (`Sobota 2` the same day,
+     `Nedeľa 1` the next Sunday). A date on another weekday than the session's name is flagged.
 3. **Import** first opens a confirmation with the file name, the number of cats, events and queue
    entries, the events it replaces, and every new user who will be emailed. Nothing is written until
    the admin confirms, so a wrong file cannot send emails by a single click.
 4. After confirming, the import sends the file again with `mode: 'import'` and these choices.
    The server creates:
-   - users for judges from the judges sheet and for cat owners that do not exist yet,
+   - users for judges and stewards from the judges sheet and for cat owners that do not exist yet,
    - one `cats` document per row, linked to its owner when the row has an owner email,
    - one `events` document (`event_type: 'table'`) per session and judge code, named e.g.
      `Sobota 1 – Judge A`,
@@ -84,8 +85,12 @@ Any other sheet whose header row has `Code` and `Email` columns lists the judges
 | `Email` / `E-mail`         | yes      | `judge@mail.sk`    |
 | `Name` / `Meno`            | no       | `Anna Nováková`    |
 | `Phone` / `Telefón`        | no       | `+421 900 123 456` |
+| `Steward email`            | no       | `steward@mail.sk`  |
+| `Steward` / `Steward name` | no       | `Peter Kráľ`       |
+| `Steward phone`            | no       | `0900 123 456`     |
 
-Judge codes without a row in this sheet are chosen by hand, as before.
+The steward of a judge is assigned to all of the judge's events. Judge codes without a row in this
+sheet, and judges without a steward email, are chosen by hand.
 
 ## Future improvements for import file format
 

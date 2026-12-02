@@ -13,6 +13,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { fillSessionDates, sessionWeekday } from '@/lib/show-import/sessionDates'
 import {
   judgeFromFile,
+  type ShowImportContact,
   type ShowImportIssue,
   type ShowImportOptions,
   type ShowImportPreview as Preview,
@@ -128,18 +129,26 @@ export function ShowImport() {
     try {
       const checked = (await send('preview')) as Preview | null
       setPreview(checked)
-      // Judges from the judges sheet are chosen automatically: the existing user with that
-      // email, or a new user created from the sheet.
+      // Judges and stewards from the judges sheet are chosen automatically: the existing user
+      // with that email, or a new user created from the sheet. Session dates come from the
+      // show's start and end date. Choices the admin already made are kept.
       if (checked) {
+        const fromFile = (contact: { userId: number | null }) =>
+          contact.userId ? String(contact.userId) : judgeFromFile
+        const judgesFromFile = Object.entries(checked.judges)
         setJudges((current) => ({
+          ...Object.fromEntries(judgesFromFile.map(([code, judge]) => [code, fromFile(judge)])),
           ...current,
-          ...Object.fromEntries(
-            Object.entries(checked.judges).map(([code, judge]) => [
-              code,
-              judge.userId ? String(judge.userId) : judgeFromFile,
-            ]),
-          ),
         }))
+        setStewards((current) => ({
+          ...Object.fromEntries(
+            judgesFromFile.flatMap(([code, judge]) =>
+              judge.steward ? [[code, fromFile(judge.steward)]] : [],
+            ),
+          ),
+          ...current,
+        }))
+        setDates((current) => ({ ...checked.suggestedDates, ...current }))
       }
     } finally {
       setBusy(false)
@@ -156,7 +165,14 @@ export function ShowImport() {
         ]),
       ),
       stewards: Object.fromEntries(
-        preview.judgeCodes.map((code) => [code, stewards[code] ? Number(stewards[code]) : null]),
+        preview.judgeCodes.map((code) => [
+          code,
+          stewards[code] === judgeFromFile
+            ? judgeFromFile
+            : stewards[code]
+              ? Number(stewards[code])
+              : null,
+        ]),
       ),
       sessionDates: Object.fromEntries(
         preview.sessions.map((session) => [session, dates[session]]),
@@ -181,9 +197,18 @@ export function ShowImport() {
         judges[code] === judgeFromFile && preview.judges[code] ? [preview.judges[code]] : [],
       )
     : []
+  const newStewards = preview
+    ? preview.judgeCodes.flatMap((code) => {
+        const steward = preview.judges[code]?.steward
+        return stewards[code] === judgeFromFile && steward ? [steward] : []
+      })
+    : []
   const newUsers = [
     ...new Map(
-      [...newJudges, ...(preview?.owners.new ?? [])].map((user) => [user.email, user]),
+      [...newJudges, ...newStewards, ...(preview?.owners.new ?? [])].map((user) => [
+        user.email,
+        user,
+      ]),
     ).values(),
   ]
   const eventCount = preview
@@ -210,7 +235,7 @@ export function ShowImport() {
     value: string | undefined,
     onChange: (value: string) => void,
     placeholder: string,
-    fromFile?: Preview['judges'][string],
+    fromFile?: ShowImportContact & { userId: number | null },
   ) => (
     <select style={styles.input} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
       <option value="">{placeholder}</option>
@@ -242,6 +267,10 @@ export function ShowImport() {
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null)
             setPreview(null)
+            // Choices made for another file do not apply to this one.
+            setJudges({})
+            setStewards({})
+            setDates({})
             setResult(null)
             setRequestErrors([])
           }}
@@ -279,7 +308,7 @@ export function ShowImport() {
               ` ${preview.owners.cats} cats have an owner email (${preview.owners.people} owners,` +
                 ` ${preview.owners.people - preview.owners.existing} new users).`}
             {Object.keys(preview.judges).length > 0 &&
-              ' Judges from the judges sheet are chosen automatically.'}
+              ' Judges and stewards from the judges sheet are chosen automatically.'}
           </p>
 
           {preview.errors.length > 0 && (
@@ -337,6 +366,7 @@ export function ShowImport() {
                             stewards[code],
                             (value) => setStewards({ ...stewards, [code]: value }),
                             'No steward',
+                            preview.judges[code]?.steward,
                           )}
                         </td>
                         {preview.sessions.map((session) => (

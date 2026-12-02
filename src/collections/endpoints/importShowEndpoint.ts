@@ -4,6 +4,7 @@ import { isAdmin } from '../access/isAdmin'
 import { importShow, ShowImportError } from '@/lib/show-import/importShow'
 import { findUsersByEmail } from '@/lib/show-import/contacts'
 import { mapWorkbook } from '@/lib/show-import/mapRows'
+import { suggestSessionDates } from '@/lib/show-import/sessionDates'
 import { readSpreadsheet, SpreadsheetError } from '@/lib/show-import/readSpreadsheet'
 import type { ShowImportData, ShowImportOptions, ShowImportPreview } from '@/lib/show-import/types'
 
@@ -70,7 +71,14 @@ export const importShowEndpoint: Endpoint = {
       const judgeContacts = Object.values(data.judgeContacts)
       const users = await findUsersByEmail(
         req.payload,
-        [...new Set([...ownerEmails, ...judgeContacts.map((judge) => judge.email)])],
+        [
+          ...new Set([
+            ...ownerEmails,
+            ...judgeContacts.flatMap((judge) =>
+              judge.steward ? [judge.email, judge.steward.email] : [judge.email],
+            ),
+          ]),
+        ],
         req,
       )
 
@@ -80,11 +88,20 @@ export const importShowEndpoint: Endpoint = {
         judgeCodes: data.judgeCodes,
         counts: countCats(data),
         judges: Object.fromEntries(
-          judgeContacts.map(({ code, email, name, phone }) => [
+          judgeContacts.map(({ code, email, name, phone, steward }) => [
             code,
-            { email, name, phone, userId: users.get(email)?.id ?? null },
+            {
+              email,
+              name,
+              phone,
+              userId: users.get(email)?.id ?? null,
+              ...(steward && {
+                steward: { ...steward, userId: users.get(steward.email)?.id ?? null },
+              }),
+            },
           ]),
         ),
+        suggestedDates: suggestSessionDates(data.sessions, show.start_date, show.end_date),
         owners: {
           cats: data.cats.filter((cat) => cat.owner).length,
           people: ownerEmails.length,

@@ -98,6 +98,9 @@ export const judgeColumns = {
   name: ['name', 'meno', 'judge', 'posudzovatel'],
   email: ['email', 'e-mail', 'mail'],
   phone: ['phone', 'phone number', 'telefon', 'tel', 'telefonne cislo'],
+  stewardName: ['steward', 'steward name', 'meno stewarda'],
+  stewardEmail: ['steward email', 'steward e-mail', 'email stewarda', 'e-mail stewarda'],
+  stewardPhone: ['steward phone', 'telefon stewarda'],
 } as const
 
 export type JudgeColumn = keyof typeof judgeColumns

@@ -39,6 +39,11 @@ async function checkOptions(
     if (judge === judgeFromFile && !data.judgeContacts[code]) {
       problems.push(`Judge ${code} is not in the judges sheet; choose the judge by hand.`)
     }
+    if (options.stewards?.[code] === judgeFromFile && !data.judgeContacts[code]?.steward) {
+      problems.push(
+        `The judges sheet has no steward for judge ${code}; choose the steward by hand.`,
+      )
+    }
   }
   for (const session of data.sessions) {
     if (!isDate(options.sessionDates[session])) problems.push(`Choose a date for "${session}".`)
@@ -190,15 +195,24 @@ export async function importShow(
 
   try {
     const codesFromFile = data.judgeCodes.filter((code) => options.judges[code] === judgeFromFile)
+    const stewardCodesFromFile = data.judgeCodes.filter(
+      (code) => options.stewards?.[code] === judgeFromFile,
+    )
     const userIds = await resolveContacts(
       payload,
-      importContacts(data, codesFromFile),
+      importContacts(data, codesFromFile, stewardCodesFromFile),
       created.users,
       req,
     )
     const judgeId = (code: string) => {
       const judge = options.judges[code]
       return judge === judgeFromFile ? userIds.get(data.judgeContacts[code].email)! : judge
+    }
+    const stewardId = (code: string) => {
+      const steward = options.stewards?.[code]
+      return steward === judgeFromFile
+        ? userIds.get(data.judgeContacts[code].steward!.email)!
+        : (steward ?? undefined)
     }
 
     const catIds = new Map<number, number>()
@@ -245,7 +259,7 @@ export async function importShow(
             // Stored like the admin date picker (dayOnly) stores dates: noon UTC.
             event_date: `${options.sessionDates[session]}T12:00:00.000Z`,
             judge: judgeId(code),
-            steward: options.stewards?.[code] ?? undefined,
+            steward: stewardId(code),
           },
           depth: 0,
           req,

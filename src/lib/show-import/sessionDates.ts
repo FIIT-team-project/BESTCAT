@@ -56,3 +56,31 @@ export function fillSessionDates(
   }
   return filled
 }
+
+/**
+ * Dates of sessions named after a day, taken from the show's start and end date: "Sobota 1" gets
+ * the only Saturday of the show. Sessions without a day name, or whose day occurs more than once or
+ * not at all during the show, get no date.
+ */
+export function suggestSessionDates(
+  sessions: string[],
+  start: string | null | undefined,
+  end: string | null | undefined,
+): Record<string, string> {
+  if (!start || !end) return {}
+  const first = start.slice(0, 10)
+  const last = end.slice(0, 10)
+
+  const days: string[] = []
+  // A show lasts a few days; the limit only guards against wrong dates.
+  for (let day = first; day <= last && days.length < 31; day = addDays(day, 1)) days.push(day)
+
+  const suggested: Record<string, string> = {}
+  for (const session of sessions) {
+    const weekday = sessionWeekday(session)
+    if (weekday === undefined) continue
+    const matching = days.filter((day) => weekdayOf(day) === weekday)
+    if (matching.length === 1) suggested[session] = matching[0]
+  }
+  return suggested
+}

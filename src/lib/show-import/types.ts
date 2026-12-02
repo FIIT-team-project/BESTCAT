@@ -34,6 +34,8 @@ export type ShowImportJudge = ShowImportContact & {
   /** Spreadsheet row number in the judges sheet. */
   row: number
   code: string
+  /** The judge's steward, when the judges sheet has steward columns. */
+  steward?: ShowImportContact
 }
 
 export type ShowImportIssue = {
@@ -64,8 +66,11 @@ export type ShowImportOptions = {
    * (the user with that email, created when it does not exist yet).
    */
   judges: Record<string, number | typeof judgeFromFile>
-  /** Optional user ID of the steward for each judge code. */
-  stewards?: Record<string, number | null | undefined>
+  /**
+   * Optional steward for each judge code: a user ID, or `'from-file'` to use the steward from the
+   * judges sheet.
+   */
+  stewards?: Record<string, number | typeof judgeFromFile | null | undefined>
   /** Date (YYYY-MM-DD) of each session. */
   sessionDates: Record<string, string>
 }
@@ -92,7 +97,15 @@ export type ShowImportPreview = {
   /** Cats per session and judge code. */
   counts: Record<string, Record<string, number>>
   /** Judges from the judges sheet, with the ID of the existing user with that email, if any. */
-  judges: Record<string, ShowImportContact & { userId: number | null }>
+  judges: Record<
+    string,
+    ShowImportContact & {
+      userId: number | null
+      steward?: ShowImportContact & { userId: number | null }
+    }
+  >
+  /** Dates of sessions named after a day, worked out from the show's start and end date. */
+  suggestedDates: Record<string, string>
   owners: {
     /** Cats with an owner email. */
     cats: number

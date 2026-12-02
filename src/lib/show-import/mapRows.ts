@@ -298,12 +298,32 @@ export function addJudges(data: ShowImportData, { headers, rows }: SheetTable): 
     } else if (!isEmail(email)) {
       issue(`email "${value('email')}" of judge ${code} is not a valid email address.`)
     } else {
+      const stewardEmail = value('stewardEmail').toLowerCase()
+      let steward: ShowImportContact | undefined
+      if (stewardEmail && !isEmail(stewardEmail)) {
+        issue(
+          `steward email "${value('stewardEmail')}" of judge ${code} is not a valid email address.`,
+        )
+      } else if (stewardEmail) {
+        steward = {
+          email: stewardEmail,
+          name: value('stewardName') || undefined,
+          phone: value('stewardPhone') || undefined,
+        }
+      } else if (value('stewardName') || value('stewardPhone')) {
+        warnings.push({
+          row,
+          message: `Judges sheet: the steward of judge ${code} has no email; choose the steward by hand.`,
+        })
+      }
+
       judgeContacts[code] = {
         row,
         code,
         email,
         name: value('name') || undefined,
         phone: value('phone') || undefined,
+        ...(steward && { steward }),
       }
     }
   }

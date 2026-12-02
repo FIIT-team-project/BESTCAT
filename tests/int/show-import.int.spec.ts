@@ -13,7 +13,7 @@ import ExcelJS from 'exceljs'
 
 import { addJudges, mapRows, mapWorkbook, type SheetTable } from '@/lib/show-import/mapRows'
 import { readSpreadsheet } from '@/lib/show-import/readSpreadsheet'
-import { fillSessionDates } from '@/lib/show-import/sessionDates'
+import { fillSessionDates, suggestSessionDates } from '@/lib/show-import/sessionDates'
 import { judgeFromFile, type ShowImportData, type ShowImportOptions } from '@/lib/show-import/types'
 
 const fixture = path.resolve('tests/fixtures/show-import-hrnciarovce-2024.xlsx')
@@ -233,6 +233,34 @@ describe('Show import spreadsheet mapping', () => {
     ])
   })
 
+  it("suggests session dates from the show's start and end date", () => {
+    const sessions = ['Piatok', 'Sobota 1', 'Nedeľa 2', 'Extra']
+    expect(suggestSessionDates(sessions, '2024-12-28T12:00:00.000Z', '2024-12-29')).toEqual({
+      'Sobota 1': '2024-12-28',
+      'Nedeľa 2': '2024-12-29',
+    })
+    // A day that occurs twice during the show is left for the admin.
+    expect(suggestSessionDates(['Sobota 1'], '2024-12-28', '2025-01-04')).toEqual({})
+    expect(suggestSessionDates(sessions, null, '2024-12-29')).toEqual({})
+  })
+
+  it('reads stewards from the judges sheet', () => {
+    const result = addJudges(
+      mapRows(
+        table([...headers, 'Sobota 1'], ['1', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'A']),
+      ),
+      table(
+        ['Code', 'Email', 'Steward name', 'Steward email', 'Steward phone'],
+        ['A', 'a@example.com', 'Steve', 'Steve@Example.com', '0900'],
+      ),
+    )
+    expect(result.judgeContacts.A.steward).toEqual({
+      email: 'steve@example.com',
+      name: 'Steve',
+      phone: '0900',
+    })
+  })
+
   it('fills in the dates of sessions named after a day', () => {
     const sessions = ['Sobota 1', 'Sobota 2', 'Nedeľa 1', 'Extra']
     expect(
@@ -413,6 +441,13 @@ describe('Show import into the database', () => {
       judgeCodes: ['A', 'B', 'C', 'D'],
       counts: { 'Sobota 1': { A: 29, B: 28, C: 28, D: 25 } },
       owners: { cats: 0, people: 0, existing: 0, new: [] },
+      // Taken from the show's start and end date (28–29 Dec 2024, Saturday and Sunday).
+      suggestedDates: {
+        'Sobota 1': '2024-12-28',
+        'Sobota 2': '2024-12-28',
+        'Nedeľa 1': '2024-12-29',
+        'Nedeľa 2': '2024-12-29',
+      },
       errors: [],
       existingEvents: 1,
     })
@@ -478,9 +513,9 @@ describe('Show import into the database', () => {
         ),
       ),
       table(
-        ['Code', 'Name', 'Email'],
-        ['A', 'Judge A', judges[0].email],
-        ['B', 'Brand new judge', 'new-judge@example.com'],
+        ['Code', 'Name', 'Email', 'Steward', 'Steward email'],
+        ['A', 'Judge A', judges[0].email, 'New Steward', 'new-steward@example.com'],
+        ['B', 'Brand new judge', 'new-judge@example.com', '', ''],
       ),
     )
     expect(imported.errors).toEqual([])
@@ -491,6 +526,7 @@ describe('Show import into the database', () => {
       data: imported,
       options: {
         judges: { A: judgeFromFile, B: judgeFromFile },
+        stewards: { A: judgeFromFile, B: null },
         sessionDates: {
           'Sobota 1': '2024-12-28',
           'Sobota 2': '2024-12-28',
@@ -502,15 +538,19 @@ describe('Show import into the database', () => {
       cats: 2,
       events: 6,
       entries: 6,
-      createdUsers: 2,
-      invitedUsers: 2,
+      createdUsers: 3,
+      invitedUsers: 3,
       catsWithOwner: 2,
     })
 
     // Only the new users are emailed a link to set their password.
     const recipients = sendEmail.mock.calls.map(([message]) => message.to)
     sendEmail.mockRestore()
-    expect(recipients.sort()).toEqual(['new-judge@example.com', 'new@example.com'])
+    expect(recipients.sort()).toEqual([
+      'new-judge@example.com',
+      'new-steward@example.com',
+      'new@example.com',
+    ])
 
     const { docs: events } = await payload.find({
       collection: 'events',
@@ -522,14 +562,15 @@ describe('Show import into the database', () => {
     const summary = events.map((event) => [
       event.name,
       typeof event.judge === 'object' ? event.judge.email : event.judge,
+      typeof event.steward === 'object' ? event.steward?.email : event.steward,
     ])
     expect(summary).toEqual([
-      ['Sobota 1 – Judge A', judges[0].email],
-      ['Sobota 1 – Judge B', 'new-judge@example.com'],
-      ['Sobota 2 – Judge A', judges[0].email],
-      ['Sobota 2 – Judge B', 'new-judge@example.com'],
-      ['Nedeľa 1 – Judge A', judges[0].email],
-      ['Nedeľa 1 – Judge B', 'new-judge@example.com'],
+      ['Sobota 1 – Judge A', judges[0].email, 'new-steward@example.com'],
+      ['Sobota 1 – Judge B', 'new-judge@example.com', undefined],
+      ['Sobota 2 – Judge A', judges[0].email, 'new-steward@example.com'],
+      ['Sobota 2 – Judge B', 'new-judge@example.com', undefined],
+      ['Nedeľa 1 – Judge A', judges[0].email, 'new-steward@example.com'],
+      ['Nedeľa 1 – Judge B', 'new-judge@example.com', undefined],
     ])
 
     const { docs: cats } = await payload.find({
