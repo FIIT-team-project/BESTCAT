@@ -17,3 +17,4 @@ export const DELETE = withAdminREST(REST_DELETE(config))
 export const PATCH = withAdminREST(REST_PATCH(config))
 export const PUT = withAdminREST(REST_PUT(config))
 export const OPTIONS = withAdminREST(REST_OPTIONS(config))
+

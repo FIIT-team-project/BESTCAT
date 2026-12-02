@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+
+ARG PRODUCTION_IMAGE=bestcat:local
+
+FROM node:22-alpine AS seeder
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm install --global pnpm@10.34.9
+COPY package.json pnpm-lock.yaml .npmrc ./
+RUN --mount=type=cache,id=bestcat-pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir=/pnpm/store
+
+COPY . .
+RUN mkdir -p /seed && \
+    NODE_ENV=production PAYLOAD_SECRET=seed-only-placeholder \
+    DATABASE_URL=file:/seed/payload.db pnpm payload run seed-local.ts
+
+FROM ${PRODUCTION_IMAGE}
+COPY --from=seeder --chown=node:node /seed/payload.db /app/data/payload.db

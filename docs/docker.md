@@ -41,6 +41,38 @@ APP_PORT=3001 SERVER_URL=http://localhost:3001 docker compose up --build -d
 The alternative `SERVER_URL` must also be set in `.env` or passed again on future
 Compose commands that recreate the container.
 
+## Develop image with demo data
+
+`Dockerfile.develop` runs `seed-local.ts` against a fresh SQLite database using
+the committed migrations. It copies the resulting database into the production
+image for the same revision. To build both images locally from the repository root:
+
+```sh
+docker build -t bestcat:local .
+docker build -f Dockerfile.develop -t bestcat:develop .
+```
+
+CI publishes the seeded Linux AMD64 image to `ghcr.io/fiit-team-project/bestcat:develop`
+and `ghcr.io/fiit-team-project/bestcat:develop-<commit-sha>`. For a demo deployment,
+pull the desired tag and use it in place of `bestcat:develop` below.
+
+Set `PAYLOAD_SECRET` to a stable, random value in your shell and start a demo container:
+
+```sh
+docker run -d --name bestcat-demo --init \
+  -p 127.0.0.1:3001:3000 \
+  -e PAYLOAD_SECRET -e SERVER_URL=http://localhost:3001 \
+  -v bestcat_demo_data:/app/data -v bestcat_demo_media:/app/media \
+  bestcat:develop
+```
+
+Open <http://localhost:3001>. The demo accounts in `seed-local.ts` share the
+password `test-password`. Keep the demo behind private access.
+
+Docker copies the seeded database into an empty data volume on first start.
+Reusing that volume preserves changes made through the app. Use a new demo data
+volume name to start with the snapshot from a newer image.
+
 ## Data and configuration
 
 | Item                  | Location                                        |

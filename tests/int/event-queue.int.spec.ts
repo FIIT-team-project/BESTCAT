@@ -178,7 +178,7 @@ describe('Event queue', () => {
   })
 
   it('lets only the judge rate a called cat', async () => {
-    const rating = { title: 'EX1', score: 9, place: 1, text_rating: 'Beautiful coat.' }
+    const rating = { title: 'EX1', score: 9, place: 1 }
     await expect(rateEntry(payload, judge, entry.id, rating)).rejects.toThrow('Only called cats')
 
     await callEntry(payload, steward, entry.id)
@@ -195,7 +195,6 @@ describe('Event queue', () => {
         title: null,
         score: 11,
         place: null,
-        text_rating: null,
       }),
     ).rejects.toThrow()
   })

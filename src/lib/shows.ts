@@ -11,7 +11,7 @@ export const findActiveShow = cache(async (payload: Payload) => {
     overrideAccess: true,
     depth: 0,
     limit: 1,
-    select: { show_name: true, start_date: true, end_date: true },
+    select: { show_name: true },
     where: { is_active: { equals: true } },
   })
 
