@@ -5,13 +5,20 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Payload } from 'payload'
+import ExhibitorLayout from '@/app/(frontend)/(show)/exhibitor/layout'
+import StaffEventsPage from '@/app/(frontend)/(show)/staff/page'
 import config from '@/payload.config'
 import {
   forgotPasswordAction,
   loginAction,
   logoutAction,
   resetPasswordAction,
-} from '@/app/(frontend)/(auth)/actions'
+} from '@/features/auth/actions'
+import { callAction } from '@/features/event-queue/actions'
+import { rateAction } from '@/features/judging/actions'
+import { getSession } from '@/shared/auth/get-session'
+import { requireUser } from '@/shared/access/require-user'
+import { getShowNavigation } from '@/shared/navigation/get-show-navigation'
 
 const request = vi.hoisted(() => ({
   payload: null as Payload | null,
@@ -115,6 +122,7 @@ describe('Regular user authentication', () => {
 
   it('only logs in the users account when the same email exists in both collections', async () => {
     expect(await loginAction({}, form({ email, password: adminPassword }))).toHaveProperty('error')
+    expect(await loginAction({}, form({ email, password: '   ' }))).toHaveProperty('error')
     expect(cookie()).toBeUndefined()
 
     await expect(loginAction({}, form({ email, password: userPassword }))).rejects.toThrow(
@@ -123,6 +131,36 @@ describe('Regular user authentication', () => {
     expect(cookie()?.httpOnly).toBe(true)
     const { user } = await authWithToken(cookie()!.value)
     expect(user).toMatchObject({ email, collection: 'users' })
+    expect((await requireUser()).user).toMatchObject({ email, collection: 'users' })
+  })
+
+  it('treats a valid admin session as anonymous on the frontend', async () => {
+    await expect(requireUser()).rejects.toThrow('redirect:/login')
+
+    const admin = await payload.login({
+      collection: 'admins',
+      data: { email, password: adminPassword },
+    })
+    request.cookies.set(`${payload.config.cookiePrefix}-token`, {
+      name: `${payload.config.cookiePrefix}-token`,
+      value: admin.token!,
+    })
+
+    const { user } = await getSession()
+    expect(user).toBeNull()
+    expect(await getShowNavigation(payload, user)).toEqual({
+      links: [{ href: '/live-calling', label: 'Show', sectionHref: '/schedule' }],
+      name: undefined,
+    })
+    await expect(StaffEventsPage()).rejects.toThrow('redirect:/login')
+    await expect(ExhibitorLayout({ children: null })).rejects.toThrow('redirect:/login')
+    await expect(callAction(form({ entryId: '1', eventId: '1' }))).rejects.toThrow(
+      'redirect:/login',
+    )
+    await expect(rateAction({}, form({ entryId: '1', eventId: '1' }))).rejects.toThrow(
+      'redirect:/login',
+    )
+    expect((await authWithToken(admin.token!)).user?.collection).toBe('admins')
   })
 
   it('revokes the user session on logout and leaves an admin session alone', async () => {
