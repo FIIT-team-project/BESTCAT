@@ -12,7 +12,7 @@
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
     "generate:types": "cross-env NODE_OPTIONS=--no-deprecation payload generate:types",
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
-    "check": "pnpm run check:lint && pnpm run:check:format && pnpm run check:types",
+    "check": "pnpm run check:lint && pnpm run check:format && pnpm run check:typecheck",
     "check:lint": "cross-env NODE_OPTIONS=--no-deprecation eslint .",
     "check:format": "prettier --check .",
     "check:typecheck": "tsc --noEmit",
