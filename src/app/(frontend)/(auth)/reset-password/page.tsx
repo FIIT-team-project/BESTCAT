@@ -1,14 +1,14 @@
 import type { Metadata } from 'next'
 
-import { AuthForm } from '../auth-form'
+import { ResetPasswordForm } from '@/features/auth/components/reset-password-form'
 
 export const metadata: Metadata = { title: 'Reset password' }
 
 export default async function ResetPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string }>
+  searchParams: Promise<{ token?: string | string[] }>
 }) {
   const { token } = await searchParams
-  return <AuthForm mode="reset-password" token={token} />
+  return <ResetPasswordForm token={typeof token === 'string' ? token : undefined} />
 }

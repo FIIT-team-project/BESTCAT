@@ -4,7 +4,7 @@ import { getPayload, type Payload } from 'payload'
 import config from '../../src/payload.config'
 import type { User } from '../../src/payload-types'
 import { login } from '../helpers/login'
-import { seedTestAdmin, cleanupTestAdmin, testAdmin } from '../helpers/seedAdmin'
+import { seedTestAdmin, cleanupTestAdmin, testAdmin } from '../helpers/seed-admin'
 
 const serverURL = 'http://localhost:3000'
 const sameOrigin = { headers: { Origin: serverURL } }
@@ -99,19 +99,27 @@ test.describe('Admin access', () => {
     test.slow()
     await login({ page, user: testAdmin })
     const tokenCookie = `${payload.config.cookiePrefix}-token`
-    const sessionToken = (await context.cookies()).find(({ name }) => name === tokenCookie)?.value
+    const readSessionToken = async () =>
+      (await context.cookies()).find(({ name }) => name === tokenCookie)?.value
+    const sessionToken = await readSessionToken()
     expect(sessionToken).toBeTruthy()
 
     await page.goto(`${serverURL}/live-calling`)
-    await page.getByRole('button', { name: testAdmin.email, exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Log out', exact: true }).click()
+    await expect(page.getByRole('link', { name: 'Log in', exact: true })).toBeVisible()
+
+    await page.goto(`${serverURL}/admin`)
+    const openMenu = page.getByRole('button', { name: 'Open Menu', exact: true })
+    const logoutLink = page.getByRole('link', { name: 'Log out', exact: true })
+    await openMenu.click()
+    await logoutLink.click()
     await expect(page).toHaveURL(`${serverURL}/admin/logout`, { timeout: 30_000 })
     await expect(page.getByRole('heading', { name: 'Log out', exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'Cancel', exact: true }).click()
     await expect(page).toHaveURL(`${serverURL}/admin`)
+    expect(await readSessionToken()).toBe(sessionToken)
 
-    await page.getByRole('button', { name: 'Open Menu', exact: true }).click()
-    await page.getByRole('link', { name: 'Log out', exact: true }).click()
+    await openMenu.click()
+    await logoutLink.click()
     await expect(page).toHaveURL(`${serverURL}/admin/logout`)
     await page.getByRole('button', { name: 'Log out', exact: true }).click()
     await expect(page).toHaveURL(`${serverURL}/admin/login`)
@@ -120,7 +128,7 @@ test.describe('Admin access', () => {
       headers: new Headers({ Authorization: `JWT ${sessionToken}` }),
     })
     expect(auth.user).toBeNull()
-    expect((await context.cookies()).find(({ name }) => name === tokenCookie)?.value).toBeFalsy()
+    expect(await readSessionToken()).toBeFalsy()
   })
 
   for (const identity of ['anonymous', 'application user'] as const) {

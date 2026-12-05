@@ -15,7 +15,7 @@ import {
 } from 'payload'
 import config from '@/payload.config'
 import type { Admin, Show, User } from '@/payload-types'
-import { withAdminREST } from '@/collections/access/withAdminREST'
+import { withAdminREST } from '@/collections/access/with-admin-rest'
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 

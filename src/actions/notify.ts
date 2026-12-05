@@ -1,6 +1,6 @@
 'use server'
 
-import { sendTableNotification } from '@/lib/sms'
+import { sendTableNotification } from '@/features/event-queue/notifications/sms'
 
 export async function notifyTableAction(data: {
   phone: string

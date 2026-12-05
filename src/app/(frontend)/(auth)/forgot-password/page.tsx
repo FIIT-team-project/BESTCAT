@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 
-import { AuthForm } from '../auth-form'
+import { ForgotPasswordForm } from '@/features/auth/components/forgot-password-form'
 
 export const metadata: Metadata = { title: 'Forgot password' }
 
 export default function ForgotPasswordPage() {
-  return <AuthForm mode="forgot-password" />
+  return <ForgotPasswordForm />
 }

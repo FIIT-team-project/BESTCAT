@@ -5,26 +5,24 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useRef, useState } from 'react'
 
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Avatar, AvatarFallback } from '@/shared/components/ui/avatar'
+import { Button, buttonVariants } from '@/shared/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-
-import { AuthForm } from '../(auth)/auth-form'
+} from '@/shared/components/ui/dropdown-menu'
+import { LogoutDialog } from '@/features/auth/components/logout-dialog'
 
 export function TopBar({
   name,
   activeShowName,
-  adminLogoutHref,
   links,
 }: {
   name?: string
   activeShowName?: string
-  adminLogoutHref?: string
   links: { href: string; label: string; sectionHref?: string }[]
 }) {
   const pathname = usePathname()
@@ -64,30 +62,19 @@ export function TopBar({
                   />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onClick={() => {
-                      if (adminLogoutHref) {
-                        window.location.assign(adminLogoutHref)
-                        return
-                      }
-                      setLogout({ pathname, open: true })
-                    }}
-                  >
-                    <LogOutIcon aria-hidden="true" />
-                    Log out
-                  </DropdownMenuItem>
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onClick={() => setLogout({ pathname, open: true })}>
+                      <LogOutIcon aria-hidden="true" />
+                      Log out
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-              {!adminLogoutHref && (
-                <AuthForm
-                  mode="logout"
-                  logoutDialog={{
-                    open: logout.open,
-                    onOpenChange: (open) => setLogout({ pathname, open }),
-                    finalFocus: accountButton,
-                  }}
-                />
-              )}
+              <LogoutDialog
+                open={logout.open}
+                onOpenChange={(open) => setLogout({ pathname, open })}
+                finalFocus={accountButton}
+              />
             </div>
           ) : (
             <div className="flex shrink-0 items-center sm:order-3 sm:ml-auto">
@@ -102,12 +89,13 @@ export function TopBar({
             const current = pathname === href
             const inSection =
               sectionHref && (pathname === sectionHref || pathname.startsWith(`${sectionHref}/`))
+            const sectionLocation = inSection ? 'location' : undefined
 
             return (
               <Link
                 key={href}
                 href={href}
-                aria-current={current ? 'page' : inSection ? 'location' : undefined}
+                aria-current={current ? 'page' : sectionLocation}
                 className={buttonVariants({
                   variant: current || inSection ? 'secondary' : 'ghost',
                 })}
