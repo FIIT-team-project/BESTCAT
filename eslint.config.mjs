@@ -1,5 +1,6 @@
 import nextVitals from 'eslint-config-next/core-web-vitals'
 import nextTypeScript from 'eslint-config-next/typescript'
+import sonarjs from 'eslint-plugin-sonarjs'
 
 const eslintConfig = [
   ...nextVitals,
@@ -24,8 +25,15 @@ const eslintConfig = [
     },
   },
   {
-    ignores: ['.next/', 'src/payload-types.ts', 'src/payload-generated-schema.ts'],
+    ignores: [
+      '.next/',
+      'src/payload-types.ts',
+      'src/payload-generated-schema.ts',
+      '.agents/',
+      '.docs/',
+    ],
   },
+  sonarjs.configs.recommended,
 ]
 
 export default eslintConfig

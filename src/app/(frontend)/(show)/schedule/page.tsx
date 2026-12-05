@@ -55,11 +55,7 @@ export default async function SchedulePage() {
                         <CardDescription>
                           <time dateTime={event.day}>{formatScheduleDate(event.day)}</time>
                           {' · '}
-                          {time ? (
-                            <time dateTime={time}>{time}</time>
-                          ) : (
-                            'Time to be announced'
-                          )}
+                          {time ? <time dateTime={time}>{time}</time> : 'Time to be announced'}
                         </CardDescription>
                       </CardHeader>
                     </Card>

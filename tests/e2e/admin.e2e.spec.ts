@@ -60,7 +60,10 @@ test.describe('Admin access', () => {
     await expect(page.getByRole('link', { name: user.email, exact: true })).toBeVisible()
   })
 
-  test('returns a regular user home from the admin access-denied screen', async ({ page, context }) => {
+  test('returns a regular user home from the admin access-denied screen', async ({
+    page,
+    context,
+  }) => {
     test.slow()
     const session = await payload.login({
       collection: 'users',
