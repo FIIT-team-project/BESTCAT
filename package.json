@@ -12,15 +12,14 @@
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
     "generate:types": "cross-env NODE_OPTIONS=--no-deprecation payload generate:types",
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
+    "check": "pnpm run check:lint && pnpm run:check:format && pnpm run check:types",
     "check:lint": "cross-env NODE_OPTIONS=--no-deprecation eslint .",
     "check:format": "prettier --check .",
     "check:typecheck": "tsc --noEmit",
-    "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit",
     "test": "pnpm run test:int && pnpm run test:e2e",
     "test:e2e": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts",
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts",
-    "pdf:install-browser": "playwright-core install chromium"
+    "setup:install-browser": "playwright-core install chromium"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

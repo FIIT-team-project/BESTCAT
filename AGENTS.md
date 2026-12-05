@@ -1,9 +1,12 @@
-Check docs for project context
-We should use the dedicated docs folder for storing ADRs and other pieces of knowledge instead polluting the readme.
+Check docs for project context.
+Use the dedicated docs folder for storing ADRs and other pieces of knowledge instead of polluting the readme.
 
-Use shadcn for standard components and explicitly ask me once before creating custom components.
+# Testing
 
-Reference the relevant jira issue/s by id in commit messages and PRs, ask if you don't have them.
+Run a smaller relevant set of tests and checks for the change. Avoid running the
+full test suite by default, especially the end-to-end suite: it starts a Next.js
+development server and Chromium and can be slow and resource intensive. Run the full
+suite when explicitly requested or when the scope or risk of the change warrants it.
 
 # Agents
 
