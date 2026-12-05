@@ -169,5 +169,12 @@ Review and commit the generated TypeScript migration, JSON schema snapshot, and 
 `index.ts`, then rebuild the image. Production does not automatically push schema changes.
 Keep one application instance for this SQLite setup.
 
+The original migration history was squashed into `20261123_100230_initial`. Before
+deploying this version to an existing database, ensure all five original migrations
+have been applied, through `20261202_095352_cleanup_redundant_fields`, and back up the
+database. A database with only part of that history will not receive the missing
+schema changes automatically. The removed migrations can no longer be rolled back
+individually; restore a backup if the earlier schema is needed.
+
 See the [Payload migration documentation](https://payloadcms.com/docs/database/migrations)
 and [Next.js standalone output documentation](https://nextjs.org/docs/app/api-reference/config/next-config-js/output).
