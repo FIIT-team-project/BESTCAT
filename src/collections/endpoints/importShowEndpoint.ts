@@ -34,7 +34,7 @@ const errorResponse = (status: number, messages: string[]) =>
 
 /**
  * `POST /api/shows/:id/import` with a multipart body: `file` (the cat list, .xlsx), optionally
- * `exhibitors` (the exhibitor list, .csv or .xlsx) and `_payload` (JSON `ImportRequestBody`).
+ * `exhibitors` (one or more exhibitor lists, .csv or .xlsx) and `_payload` (JSON `ImportRequestBody`).
  * Only administrators may call it.
  */
 export const importShowEndpoint: Endpoint = {
@@ -53,15 +53,21 @@ export const importShowEndpoint: Endpoint = {
     const body = (req.data ?? {}) as ImportRequestBody
     if (!req.file?.data) return errorResponse(400, ['Upload an .xlsx file.'])
 
-    // Optional second file: the exhibitor list (.csv or .xlsx) with cat names and owners.
-    const exhibitorFile = req.files?.exhibitors
-    const exhibitors = Array.isArray(exhibitorFile) ? exhibitorFile[0] : exhibitorFile
+    // Optional: exhibitor lists (.csv or .xlsx) with cat names and owners, e.g. one per show day.
+    const exhibitorFiles = req.files?.exhibitors
+    const exhibitors = (Array.isArray(exhibitorFiles) ? exhibitorFiles : [exhibitorFiles]).filter(
+      (exhibitorFile) => exhibitorFile?.data,
+    )
 
     let data: ShowImportData
     try {
       data = mapWorkbook(await readSpreadsheet(req.file.data))
-      if (exhibitors?.data && data.errors.length === 0) {
-        data = addExhibitors(data, await readExhibitorList(exhibitors.data, exhibitors.name))
+      if (exhibitors.length > 0 && data.errors.length === 0) {
+        const lists = []
+        for (const exhibitorFile of exhibitors) {
+          lists.push(await readExhibitorList(exhibitorFile!.data, exhibitorFile!.name))
+        }
+        data = addExhibitors(data, lists)
       }
     } catch (error) {
       if (error instanceof SpreadsheetError) return errorResponse(400, [error.message])

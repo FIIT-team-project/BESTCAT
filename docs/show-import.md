@@ -119,7 +119,9 @@ sheet, and judges without a steward email, are chosen by hand.
 ## Exhibitor list (optional second file)
 
 The exhibitor list from the registration page, as `.csv` (UTF-8 or Windows-1250, comma or
-semicolon separated) or `.xlsx`, with a header row containing `No` and `Email`:
+semicolon separated) or `.xlsx`, with a header row containing `No` and `Email`. The page exports
+one list per show day; several lists can be uploaded together and are merged by catalog number (a
+later list only fills in what an earlier one is missing; a different owner email is warned):
 
 | Column                                    | Used for                                       |
 | ----------------------------------------- | ---------------------------------------------- |
@@ -141,8 +143,10 @@ phone numbers are not imported.
 - Keep the headers above unchanged; the order may change freely.
 - Add the judges sheet (letter, name, email, optionally the steward), so judges are assigned
   without manual work, and `Birthday` and `WCF ID` columns.
-- Export the exhibitor list with phone numbers as text, including the country code, so SMS can be
-  sent; and keep breed and colour consistent with the cat list (8 cats differ in the 2024 files).
+- Keep breed and colour consistent between the cat list and the exhibitor lists (8 cats differ in
+  the 2024 files), and include all cats of the cat list in the exhibitor lists (10 are missing).
+- Upload the exhibitor lists as downloaded: opening and re-saving them in a spreadsheet program
+  can damage phone numbers (`+48-662455358` becomes `-662455310`).
 - Include "Out of competition" cats too, or confirm they are left out on purpose. In the 2024
   file, catalog numbers 45–47, 79, 83, 85, 88, 91, 92, 99, 103 and 104 are missing, and cat 3 is
   "Out of competition" in the catalog but `P.H. - WC` in the spreadsheet.

@@ -319,6 +319,39 @@ describe('Show import spreadsheet mapping', () => {
     ])
   })
 
+  it('merges several exhibitor lists, e.g. one per show day', () => {
+    const cats = mapRows(
+      table(
+        [...headers, 'Sobota 1'],
+        ['1', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'A'],
+        ['2', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'A'],
+        ['3', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'A'],
+      ),
+    )
+    const list = (...rows: string[][]) => table(['No', 'Cat Name', 'Email'], ...rows)
+    const result = addExhibitors(cats, [
+      list(['1', 'Luna', 'anna@example.com'], ['2', 'Max', '-']),
+      list(
+        ['1', 'Luna', 'other@example.com'],
+        ['2', 'Max', 'bob@example.com'],
+        ['3', 'Mia', 'c@example.com'],
+      ),
+    ])
+    expect(result.cats.map((cat) => [cat.name, cat.owner?.email])).toEqual([
+      ['Luna', 'anna@example.com'],
+      // The second day's list fills in what the first one is missing.
+      ['Max', 'bob@example.com'],
+      ['Mia', 'c@example.com'],
+    ])
+    expect(result.warnings).toEqual([
+      {
+        row: 2,
+        message:
+          'Exhibitor list 2: cat 1 has owner other@example.com, but anna@example.com in an earlier list; the earlier one is used.',
+      },
+    ])
+  })
+
   it("suggests session dates from the show's start and end date", () => {
     const sessions = ['Piatok', 'Sobota 1', 'Nedeľa 2', 'Extra']
     expect(suggestSessionDates(sessions, '2024-12-28T12:00:00.000Z', '2024-12-29')).toEqual({
@@ -497,7 +530,7 @@ describe('Show import into the database', () => {
     const login = (collection: 'admins' | 'users', email: string) =>
       payload.login({ collection, data: { email, password: 'test-password' } })
 
-    const post = async (token: string, exhibitors?: string) => {
+    const post = async (token: string, ...exhibitors: string[]) => {
       const body = new FormData()
       body.append(
         'file',
@@ -506,8 +539,8 @@ describe('Show import into the database', () => {
         }),
         'show.xlsx',
       )
-      if (exhibitors) {
-        body.append('exhibitors', new Blob([exhibitors], { type: 'text/csv' }), 'exhibitors.csv')
+      for (const [index, list] of exhibitors.entries()) {
+        body.append('exhibitors', new Blob([list], { type: 'text/csv' }), `day-${index + 1}.csv`)
       }
       body.append('_payload', JSON.stringify({ mode: 'preview' }))
       return handleEndpoints({
@@ -548,8 +581,8 @@ describe('Show import into the database', () => {
         'No,Cat Name,"Owner Name (Last, First)",Email,Phone',
         '1,Luna,"Nováková, Jana",jana@example.com,0900 123 456',
         '2,Bella,"Nováková, Jana",jana@example.com,0900 123 456',
-        `4,Mia,"Existing, Judge",${judges[0].email},-`,
       ].join('\n'),
+      ['No,Cat Name,Email,Phone', `4,Mia,${judges[0].email},+421-905123456`].join('\n'),
     )
     expect(withExhibitors.status).toBe(200)
     expect(await withExhibitors.json()).toMatchObject({

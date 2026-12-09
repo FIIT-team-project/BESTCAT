@@ -88,7 +88,7 @@ export function ShowImport() {
   } = useConfig()
 
   const [file, setFile] = useState<File | null>(null)
-  const [exhibitorFile, setExhibitorFile] = useState<File | null>(null)
+  const [exhibitorFiles, setExhibitorFiles] = useState<File[]>([])
   const [preview, setPreview] = useState<Preview | null>(null)
   const [users, setUsers] = useState<UserOption[]>([])
   const [judges, setJudges] = useState<Record<string, string>>({})
@@ -130,7 +130,7 @@ export function ShowImport() {
     if (!file) return null
     const body = new FormData()
     body.append('file', file)
-    if (exhibitorFile) body.append('exhibitors', exhibitorFile)
+    for (const exhibitorFile of exhibitorFiles) body.append('exhibitors', exhibitorFile)
     body.append('_payload', JSON.stringify({ mode, options }))
     const response = await fetch(`${serverURL}${api}/shows/${id}/import`, {
       method: 'POST',
@@ -307,13 +307,15 @@ export function ShowImport() {
           />
         </label>
         <label style={styles.fileLabel}>
-          Exhibitor list with cat names and owners (.csv or .xlsx, optional)
+          Exhibitor lists with cat names and owners (.csv or .xlsx, optional; one per show day is
+          fine)
           <input
+            multiple
             type="file"
             accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             style={{ maxWidth: '100%' }}
             onChange={(e) => {
-              setExhibitorFile(e.target.files?.[0] ?? null)
+              setExhibitorFiles([...(e.target.files ?? [])])
               resetChecked()
             }}
           />
@@ -484,13 +486,12 @@ export function ShowImport() {
                 body={
                   <div>
                     <p>
-                      File: <strong>{file?.name}</strong>
-                      {exhibitorFile && (
-                        <>
-                          {' '}
-                          and <strong>{exhibitorFile.name}</strong>
-                        </>
-                      )}
+                      Files: <strong>{file?.name}</strong>
+                      {exhibitorFiles.map((exhibitorFile) => (
+                        <span key={exhibitorFile.name}>
+                          , <strong>{exhibitorFile.name}</strong>
+                        </span>
+                      ))}
                     </p>
                     <ul>
                       <li>

@@ -100,94 +100,119 @@ const numberList = (numbers: number[]) =>
  * catalog number. Values already in the cat list win. Everything that does not match is reported
  * as a warning: the cat list stays the source of the judging schedule.
  */
-export function addExhibitors(data: ShowImportData, { headers, rows }: SheetTable): ShowImportData {
+export function addExhibitors(
+  data: ShowImportData,
+  lists: SheetTable | SheetTable[],
+): ShowImportData {
+  const tables = Array.isArray(lists) ? lists : [lists]
   const warnings: ShowImportIssue[] = [...data.warnings]
+  let listName = 'Exhibitor list'
   const warn = (message: string, row?: number) =>
     warnings.push(
-      row
-        ? { row, message: `Exhibitor list: ${message}` }
-        : { message: `Exhibitor list: ${message}` },
+      row ? { row, message: `${listName}: ${message}` } : { message: `${listName}: ${message}` },
     )
 
-  const index = new Map<ExhibitorColumn, number>()
-  headers.forEach((header, position) => {
-    const column = exhibitorColumnForHeader(header)
-    if (column && !index.has(column)) index.set(column, position)
-  })
-
-  type Exhibitor = { row: number; catName: string; owner?: ShowImportContact }
+  type Exhibitor = { list: number; row: number; catName: string; owner?: ShowImportContact }
   const exhibitors = new Map<number, Exhibitor>()
   const contacts = new Map<string, ShowImportContact>()
-  const withoutEmail: number[] = []
   const damagedPhones: string[] = []
-  const mismatches: { row: number; message: string }[] = []
+  const mismatches: { list: string; row: number; message: string }[] = []
   const catsByNumber = new Map(data.cats.map((cat) => [cat.catalogNumber, cat]))
 
-  for (const { row, cells } of rows) {
-    const value = (column: ExhibitorColumn) => {
-      const position = index.get(column)
-      return position === undefined ? '' : (cells[position] ?? '').trim()
-    }
-    if (cells.every((cell) => cell.trim() === '')) continue
-
-    const number = Number(value('catalogNumber'))
-    if (!Number.isInteger(number) || number < 1) {
-      warn(
-        `"No" must be a positive whole number, got "${value('catalogNumber')}"; row skipped.`,
-        row,
-      )
-      continue
-    }
-    if (exhibitors.has(number)) {
-      warn(`catalog number ${number} is already used in row ${exhibitors.get(number)!.row}.`, row)
-      continue
-    }
-
-    const email = value('email').toLowerCase()
-    let owner: ShowImportContact | undefined
-    if (isEmail(email)) {
-      const phone = phoneNumber(value('phone'))
-      if (phone === null) damagedPhones.push(value('phone'))
-      owner = contacts.get(email) ?? {
-        email,
-        name: isEmpty(value('ownerName')) ? undefined : ownerDisplayName(value('ownerName')),
-        phone: phone ?? undefined,
-      }
-      contacts.set(email, owner)
-    } else if (isEmpty(email)) {
-      withoutEmail.push(number)
-    } else {
-      warn(`owner email "${value('email')}" of cat ${number} is not a valid email address.`, row)
-    }
-
-    exhibitors.set(number, {
-      row,
-      catName: isEmpty(value('catName')) ? '' : value('catName'),
-      owner,
+  // Several lists, e.g. one per show day, are merged: a cat in more than one list is the same cat,
+  // and a later list only fills in what an earlier one is missing.
+  for (const [list, { headers, rows }] of tables.entries()) {
+    listName = tables.length > 1 ? `Exhibitor list ${list + 1}` : 'Exhibitor list'
+    const index = new Map<ExhibitorColumn, number>()
+    headers.forEach((header, position) => {
+      const column = exhibitorColumnForHeader(header)
+      if (column && !index.has(column)) index.set(column, position)
     })
 
-    const cat = catsByNumber.get(number)
-    if (cat) {
-      const differences = (
-        [
-          ['breed', cat.breed, value('breed')],
-          ['colour', cat.color, value('color')],
-        ] as const
-      )
-        .filter(([, catList, exhibitorList]) => exhibitorList && !sameText(catList, exhibitorList))
-        .map(
-          ([field, catList, exhibitorList]) =>
-            `${field} "${exhibitorList}" (cat list: "${catList}")`,
-        )
-      const sex = value('sex')
-      if (sex && !normalizeHeader(cat.sex).startsWith(normalizeHeader(sex))) {
-        differences.push(`sex "${sex}" (cat list: "${cat.sex}")`)
+    for (const { row, cells } of rows) {
+      const value = (column: ExhibitorColumn) => {
+        const position = index.get(column)
+        return position === undefined ? '' : (cells[position] ?? '').trim()
       }
-      if (differences.length > 0) {
-        mismatches.push({ row, message: `cat ${number} has ${differences.join(', ')}.` })
+      if (cells.every((cell) => cell.trim() === '')) continue
+
+      const number = Number(value('catalogNumber'))
+      if (!Number.isInteger(number) || number < 1) {
+        warn(
+          `"No" must be a positive whole number, got "${value('catalogNumber')}"; row skipped.`,
+          row,
+        )
+        continue
+      }
+      const earlier = exhibitors.get(number)
+      if (earlier?.list === list) {
+        warn(`catalog number ${number} is already used in row ${earlier.row}.`, row)
+        continue
+      }
+
+      const email = value('email').toLowerCase()
+      let owner: ShowImportContact | undefined
+      if (isEmail(email)) {
+        const phone = phoneNumber(value('phone'))
+        if (phone === null) damagedPhones.push(value('phone'))
+        owner = contacts.get(email) ?? {
+          email,
+          name: isEmpty(value('ownerName')) ? undefined : ownerDisplayName(value('ownerName')),
+          phone: phone ?? undefined,
+        }
+        contacts.set(email, owner)
+      } else if (!isEmpty(email)) {
+        warn(`owner email "${value('email')}" of cat ${number} is not a valid email address.`, row)
+      }
+      const catName = isEmpty(value('catName')) ? '' : value('catName')
+
+      if (earlier) {
+        if (earlier.owner && owner && earlier.owner.email !== owner.email) {
+          warn(
+            `cat ${number} has owner ${owner.email}, but ${earlier.owner.email} in an earlier ` +
+              'list; the earlier one is used.',
+            row,
+          )
+        }
+        earlier.owner ??= owner
+        earlier.catName ||= catName
+        continue
+      }
+      exhibitors.set(number, { list, row, catName, owner })
+
+      const cat = catsByNumber.get(number)
+      if (cat) {
+        const differences = (
+          [
+            ['breed', cat.breed, value('breed')],
+            ['colour', cat.color, value('color')],
+          ] as const
+        )
+          .filter(
+            ([, catList, exhibitorList]) => exhibitorList && !sameText(catList, exhibitorList),
+          )
+          .map(
+            ([field, catList, exhibitorList]) =>
+              `${field} "${exhibitorList}" (cat list: "${catList}")`,
+          )
+        const sex = value('sex')
+        if (sex && !normalizeHeader(cat.sex).startsWith(normalizeHeader(sex))) {
+          differences.push(`sex "${sex}" (cat list: "${cat.sex}")`)
+        }
+        if (differences.length > 0) {
+          mismatches.push({
+            list: listName,
+            row,
+            message: `cat ${number} has ${differences.join(', ')}.`,
+          })
+        }
       }
     }
   }
+  listName = tables.length > 1 ? 'Exhibitor lists' : 'Exhibitor list'
+  const withoutEmail = [...exhibitors]
+    .filter(([, exhibitor]) => !exhibitor.owner)
+    .map(([number]) => number)
 
   const cats = data.cats.map((cat) => {
     const exhibitor = exhibitors.get(cat.catalogNumber)
@@ -199,7 +224,8 @@ export function addExhibitors(data: ShowImportData, { headers, rows }: SheetTabl
     }
   })
 
-  for (const { row, message } of mismatches) warn(message, row)
+  for (const { list, row, message } of mismatches)
+    warnings.push({ row, message: `${list}: ${message}` })
 
   const missing = data.cats
     .map((cat) => cat.catalogNumber)
