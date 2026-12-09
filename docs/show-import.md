@@ -1,14 +1,33 @@
 # Show import
 
 Before a show, the organizer sends an `.xlsx` spreadsheet with the entered cats and the judge
-assigned to each cat in every table judging session. The admin imports it on the show's edit page
-in the admin dashboard (**Import cats and judging schedule**, below the show fields; the show has
-to be saved first).
+assigned to each cat in every table judging session (the **cat list**), and the exhibitor list
+downloaded from the show registration page (a `.csv` with cat names and owners). The admin imports
+them on the show's edit page in the admin dashboard (**Import cats and judging schedule**, below
+the show fields; the show has to be saved first).
+
+## What is imported
+
+| Data                                                     | From                         | Status                                              |
+| -------------------------------------------------------- | ---------------------------- | --------------------------------------------------- |
+| Cats: number, breed, colour, sex, class, group, category | cat list                     | imported                                            |
+| Judging events and queues per session and judge letter   | cat list                     | imported                                            |
+| Session dates                                            | show start and end date      | prefilled                                           |
+| Cat names                                                | exhibitor list (or cat list) | imported, matched by catalog number                 |
+| Owners (users), linked to their cats                     | exhibitor list (or cat list) | imported by email, missing users created            |
+| Owner phone numbers (for SMS)                            | exhibitor list               | only if not damaged (see below)                     |
+| Judges per session                                       | cat list (letters or names)  | names matched to users by name, else chosen by hand |
+| Judge and steward accounts (with email)                  | judges sheet in the cat list | not provided yet: create users by hand              |
+| Birthday, WCF ID                                         | cat list                     | not provided yet (exhibitor list has only the age)  |
+
+The organizer's `judges.xlsx` holds the results of a past show (one judge per cat, judgement,
+title), not the judging schedule, so it is not imported; it may serve the result export later.
 
 ## Flow
 
-1. **Check file** uploads the spreadsheet to `POST /api/shows/:id/import` with `mode: 'preview'`.
-   The server maps it to plain data (`src/lib/show-import/mapRows.ts`) and returns the number of
+1. **Check files** uploads the cat list (and the exhibitor list, as `exhibitors`) to
+   `POST /api/shows/:id/import` with `mode: 'preview'`. The server maps them to plain data
+   (`src/lib/show-import/mapRows.ts`, `exhibitors.ts`) and returns the number of
    cats per session and judge code, errors and warnings. Nothing is saved.
 2. The admin chooses a user for each judge code (A, B, …), optionally a steward, and a date for
    each session. What the file already tells is filled in automatically:
@@ -67,9 +86,14 @@ header (case, diacritics and dots do not matter), so their order does not matter
 - **WCF group:** the `WCF Skupina` column, or the tick columns (`Adult`, `Adult Honour`, …,
   `Out of competition`). Any non-empty cell except `0`, `-`, `no`, `nie`, `false` counts as a tick,
   so `✓` and `X` both work. If both are present and disagree, `WCF Skupina` wins with a warning.
-- **Sessions:** every other column whose values are all short codes (1–3 letters or digits) is a
-  judging session; its header becomes the event name. An empty cell means the cat is not judged in
-  that session. Other unknown columns are ignored with a warning.
+- **Sessions:** every other column whose values are all short codes (1–3 letters or digits), or a
+  column named after a day or a session (`Sobota 1`, `Session 2`) whose values are judges' names
+  (`Cornelia Hungerecker`), is a judging session; its header becomes the event name. The same
+  judge written with different case, diacritics or spaces counts once. An empty cell means the
+  cat is not judged in that session. Other unknown columns are ignored with a warning.
+- **Judges by name:** a judge written by name is preselected when exactly one user has that name
+  (case and diacritics do not matter); the event is named e.g. `Sobota 1 – Cornelia Hungerecker`.
+  The judges sheet can then use the name in its `Code` column to add the email.
 - **Show class:** must be one of the `cats.show_class` options, written as the value or the label
   in any case (`PH Adult` or `PH_ADULT`). Unknown classes are reported when the file is checked.
 - **Owner:** linked only when `Owner email` is filled in; a name or phone without an email gives a
@@ -92,11 +116,33 @@ Any other sheet whose header row has `Code` and `Email` columns lists the judges
 The steward of a judge is assigned to all of the judge's events. Judge codes without a row in this
 sheet, and judges without a steward email, are chosen by hand.
 
+## Exhibitor list (optional second file)
+
+The exhibitor list from the registration page, as `.csv` (UTF-8 or Windows-1250, comma or
+semicolon separated) or `.xlsx`, with a header row containing `No` and `Email`:
+
+| Column                                    | Used for                                       |
+| ----------------------------------------- | ---------------------------------------------- |
+| `No`                                      | matching the cat in the cat list               |
+| `Cat Name`                                | `cats.name`                                    |
+| `Owner Name (Last, First)` / `Owner Name` | the owner's name (`Novák, Ján` → `Ján Novák`)  |
+| `Email`                                   | the owner (user)                               |
+| `Phone`                                   | the owner's phone number                       |
+| `Breed`, `Color`, `Sex`                   | compared with the cat list; differences warned |
+
+Names and owners already in the cat list win. The cat list stays the source of the judging
+schedule, so everything that does not match only gives warnings: cats missing from either file,
+differing breed, colour or sex, rows without an email, and phone numbers that a spreadsheet
+program has damaged (e.g. `-662455310`: a number like `+421-911…` saved as a number). Damaged
+phone numbers are not imported.
+
 ## Future improvements for import file format
 
 - Keep the headers above unchanged; the order may change freely.
-- Add `Name`, `Birthday`, `WCF ID` and the owner columns (the catalog has most of them), and the
-  judges sheet, so judges and owners are assigned without manual work.
+- Add the judges sheet (letter, name, email, optionally the steward), so judges are assigned
+  without manual work, and `Birthday` and `WCF ID` columns.
+- Export the exhibitor list with phone numbers as text, including the country code, so SMS can be
+  sent; and keep breed and colour consistent with the cat list (8 cats differ in the 2024 files).
 - Include "Out of competition" cats too, or confirm they are left out on purpose. In the 2024
   file, catalog numbers 45–47, 79, 83, 85, 88, 91, 92, 99, 103 and 104 are missing, and cat 3 is
   "Out of competition" in the catalog but `P.H. - WC` in the spreadsheet.

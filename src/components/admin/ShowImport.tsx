@@ -33,7 +33,8 @@ const weekdayMismatch = (session: string, date: string | undefined) => {
 type UserOption = { id: number; name?: string | null; email: string }
 
 const styles = {
-  row: { display: 'flex', gap: 'var(--base)', alignItems: 'center', flexWrap: 'wrap' },
+  files: { display: 'grid', gap: 'calc(var(--base) / 2)', justifyItems: 'start' },
+  fileLabel: { display: 'grid', gap: 'calc(var(--base) / 4)' },
   table: { borderCollapse: 'collapse', width: '100%' },
   cell: {
     border: '1px solid var(--theme-elevation-150)',
@@ -55,6 +56,15 @@ const styles = {
 const issueText = ({ row, message }: ShowImportIssue) => (row ? `Row ${row}: ${message}` : message)
 
 const confirmModalSlug = 'show-import-confirm'
+
+/** Compares names regardless of case, diacritics and punctuation. */
+const nameKey = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
 
 const contactLabel = ({ name, email }: { name?: string; email: string }) =>
   name ? `${name} (${email})` : email
@@ -78,6 +88,7 @@ export function ShowImport() {
   } = useConfig()
 
   const [file, setFile] = useState<File | null>(null)
+  const [exhibitorFile, setExhibitorFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [users, setUsers] = useState<UserOption[]>([])
   const [judges, setJudges] = useState<Record<string, string>>({})
@@ -105,10 +116,21 @@ export function ShowImport() {
     )
   }
 
+  /** Choices made for other files do not apply to the new ones. */
+  const resetChecked = () => {
+    setPreview(null)
+    setJudges({})
+    setStewards({})
+    setDates({})
+    setResult(null)
+    setRequestErrors([])
+  }
+
   const send = async (mode: 'preview' | 'import', options?: ShowImportOptions) => {
     if (!file) return null
     const body = new FormData()
     body.append('file', file)
+    if (exhibitorFile) body.append('exhibitors', exhibitorFile)
     body.append('_payload', JSON.stringify({ mode, options }))
     const response = await fetch(`${serverURL}${api}/shows/${id}/import`, {
       method: 'POST',
@@ -136,7 +158,19 @@ export function ShowImport() {
         const fromFile = (contact: { userId: number | null }) =>
           contact.userId ? String(contact.userId) : judgeFromFile
         const judgesFromFile = Object.entries(checked.judges)
+        // Judges written by name in the cat list are matched to the user with that name.
+        const usersByName = new Map<string, number[]>()
+        for (const user of users) {
+          if (!user.name) continue
+          const key = nameKey(user.name)
+          usersByName.set(key, [...(usersByName.get(key) ?? []), user.id])
+        }
+        const judgesByName = checked.judgeCodes.flatMap((code) => {
+          const matches = usersByName.get(nameKey(code))
+          return !checked.judges[code] && matches?.length === 1 ? [[code, String(matches[0])]] : []
+        })
         setJudges((current) => ({
+          ...Object.fromEntries(judgesByName),
           ...Object.fromEntries(judgesFromFile.map(([code, judge]) => [code, fromFile(judge)])),
           ...current,
         }))
@@ -254,30 +288,46 @@ export function ShowImport() {
     <div className="show-import">
       <h3>Import cats and judging schedule</h3>
       <p style={styles.muted}>
-        Upload the organizer&apos;s .xlsx file. Each session column (e.g. &quot;Sobota 1&quot;)
-        becomes one table judging event per judge code. Picking the date of one session fills in the
-        other sessions named after a day.
+        Upload the organizer&apos;s cat list and, optionally, the exhibitor list. Each session
+        column (e.g. &quot;Sobota 1&quot;) becomes one table judging event per judge code. Session
+        dates come from the show&apos;s start and end date.
       </p>
 
-      <div style={styles.row}>
-        <input
-          type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          style={{ maxWidth: '100%' }}
-          onChange={(e) => {
-            setFile(e.target.files?.[0] ?? null)
-            setPreview(null)
-            // Choices made for another file do not apply to this one.
-            setJudges({})
-            setStewards({})
-            setDates({})
-            setResult(null)
-            setRequestErrors([])
-          }}
-        />
-        <Button buttonStyle="secondary" disabled={!file || busy} onClick={checkFile} margin={false}>
-          Check file
-        </Button>
+      <div style={styles.files}>
+        <label style={styles.fileLabel}>
+          Cat list with the judging schedule (.xlsx)
+          <input
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            style={{ maxWidth: '100%' }}
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null)
+              resetChecked()
+            }}
+          />
+        </label>
+        <label style={styles.fileLabel}>
+          Exhibitor list with cat names and owners (.csv or .xlsx, optional)
+          <input
+            type="file"
+            accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            style={{ maxWidth: '100%' }}
+            onChange={(e) => {
+              setExhibitorFile(e.target.files?.[0] ?? null)
+              resetChecked()
+            }}
+          />
+        </label>
+        <div>
+          <Button
+            buttonStyle="secondary"
+            disabled={!file || busy}
+            onClick={checkFile}
+            margin={false}
+          >
+            Check files
+          </Button>
+        </div>
       </div>
 
       {requestErrors.length > 0 && (
@@ -339,7 +389,7 @@ export function ShowImport() {
                 <table style={styles.table}>
                   <thead>
                     <tr>
-                      <th style={styles.cell}>Code</th>
+                      <th style={styles.cell}>Judge in file</th>
                       <th style={styles.cell}>Judge</th>
                       <th style={styles.cell}>Steward (optional)</th>
                       {preview.sessions.map((session) => (
@@ -435,6 +485,12 @@ export function ShowImport() {
                   <div>
                     <p>
                       File: <strong>{file?.name}</strong>
+                      {exhibitorFile && (
+                        <>
+                          {' '}
+                          and <strong>{exhibitorFile.name}</strong>
+                        </>
+                      )}
                     </p>
                     <ul>
                       <li>

@@ -3,6 +3,7 @@ import { addDataAndFileToRequest, type Endpoint } from 'payload'
 import { isAdmin } from '../access/isAdmin'
 import { importShow, ShowImportError } from '@/lib/show-import/importShow'
 import { findUsersByEmail } from '@/lib/show-import/contacts'
+import { addExhibitors, readExhibitorList } from '@/lib/show-import/exhibitors'
 import { mapWorkbook } from '@/lib/show-import/mapRows'
 import { suggestSessionDates } from '@/lib/show-import/sessionDates'
 import { readSpreadsheet, SpreadsheetError } from '@/lib/show-import/readSpreadsheet'
@@ -32,8 +33,9 @@ const errorResponse = (status: number, messages: string[]) =>
   Response.json({ errors: messages.map((message) => ({ message })) }, { status })
 
 /**
- * `POST /api/shows/:id/import` with a multipart body: `file` (.xlsx) and `_payload`
- * (JSON `ImportRequestBody`). Only administrators may call it.
+ * `POST /api/shows/:id/import` with a multipart body: `file` (the cat list, .xlsx), optionally
+ * `exhibitors` (the exhibitor list, .csv or .xlsx) and `_payload` (JSON `ImportRequestBody`).
+ * Only administrators may call it.
  */
 export const importShowEndpoint: Endpoint = {
   path: '/:id/import',
@@ -51,9 +53,16 @@ export const importShowEndpoint: Endpoint = {
     const body = (req.data ?? {}) as ImportRequestBody
     if (!req.file?.data) return errorResponse(400, ['Upload an .xlsx file.'])
 
+    // Optional second file: the exhibitor list (.csv or .xlsx) with cat names and owners.
+    const exhibitorFile = req.files?.exhibitors
+    const exhibitors = Array.isArray(exhibitorFile) ? exhibitorFile[0] : exhibitorFile
+
     let data: ShowImportData
     try {
       data = mapWorkbook(await readSpreadsheet(req.file.data))
+      if (exhibitors?.data && data.errors.length === 0) {
+        data = addExhibitors(data, await readExhibitorList(exhibitors.data, exhibitors.name))
+      }
     } catch (error) {
       if (error instanceof SpreadsheetError) return errorResponse(400, [error.message])
       throw error

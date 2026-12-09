@@ -8,11 +8,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import config from '@/payload.config'
 import type { Show, User } from '@/payload-types'
-import { importShow, ShowImportError } from '@/lib/show-import/importShow'
+import { eventName, importShow, ShowImportError } from '@/lib/show-import/importShow'
 import ExcelJS from 'exceljs'
 
 import { addJudges, mapRows, mapWorkbook, type SheetTable } from '@/lib/show-import/mapRows'
 import { readSpreadsheet } from '@/lib/show-import/readSpreadsheet'
+import { decodeText, parseCsv } from '@/lib/show-import/csv'
+import { addExhibitors, readExhibitorList } from '@/lib/show-import/exhibitors'
 import { fillSessionDates, suggestSessionDates } from '@/lib/show-import/sessionDates'
 import { judgeFromFile, type ShowImportData, type ShowImportOptions } from '@/lib/show-import/types'
 
@@ -233,6 +235,90 @@ describe('Show import spreadsheet mapping', () => {
     ])
   })
 
+  it('reads judges written by name in the session columns', () => {
+    const result = mapRows(
+      table(
+        [...headers, 'Sobota 1', 'Nedeľa 1', 'Poznámka'],
+        ['1', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'Anna Nováková', 'Peter Kováč', 'late'],
+        ['2', 'BLH', 'a', 'Male', 'CAC', '1', 'Adult', 'anna  novakova', 'Peter Kováč', ''],
+      ),
+    )
+    expect(result.errors).toEqual([])
+    expect(result.sessions).toEqual(['Sobota 1', 'Nedeľa 1'])
+    // The same judge written differently is one judge, shown as first written.
+    expect(result.judgeCodes).toEqual(['Anna Nováková', 'Peter Kováč'])
+    expect(result.cats[1].judges).toEqual({
+      'Sobota 1': 'Anna Nováková',
+      'Nedeľa 1': 'Peter Kováč',
+    })
+    expect(result.warnings).toEqual([
+      { message: 'Column "Poznámka" is not recognized and was ignored.' },
+    ])
+    expect(eventName('Sobota 1', 'Anna Nováková')).toBe('Sobota 1 – Anna Nováková')
+    expect(eventName('Sobota 1', 'A')).toBe('Sobota 1 – Judge A')
+
+    // The judges sheet can list them by name too, written in any case.
+    const withSheet = addJudges(
+      result,
+      table(['Code', 'Email'], ['ANNA NOVAKOVA', 'anna@example.com']),
+    )
+    expect(Object.keys(withSheet.judgeContacts)).toEqual(['Anna Nováková'])
+  })
+
+  it('parses CSV with quotes, both delimiters and both encodings', () => {
+    expect(parseCsv('a,"b, c","say ""hi"""\r\n1,"two\nlines",3')).toEqual([
+      ['a', 'b, c', 'say "hi"'],
+      ['1', 'two\nlines', '3'],
+    ])
+    expect(parseCsv('No;Email\n1;a@b.sk')).toEqual([
+      ['No', 'Email'],
+      ['1', 'a@b.sk'],
+    ])
+    expect(decodeText(new Uint8Array([0xef, 0xbb, 0xbf, 0x4d, 0xc3, 0xa1]))).toBe('Má')
+    // "Šť" in Windows-1250, as saved by Excel on Central European Windows.
+    expect(decodeText(new Uint8Array([0x8a, 0x9d]))).toBe('Šť')
+  })
+
+  it('adds names and owners from the exhibitor list by catalog number', async () => {
+    const cats = mapRows(
+      table(
+        [...headers, 'Owner email', 'Sobota 1'],
+        ['1', 'BLH', 'a', 'Female (Spay)', 'CAC', '1', 'Adult', '', 'A'],
+        ['2', 'SFL', 'd 03', 'Male', 'CAC', '1', 'Adult', '', 'A'],
+        ['3', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', 'listed@example.com', 'A'],
+        ['5', 'BLH', 'a', 'Female', 'CAC', '1', 'Adult', '', 'A'],
+      ),
+    )
+    const csv = [
+      '﻿"Owner Name (Last, First)",Cat Name,Microchip,No,Breed,Color,Sex,Age,Phone,Email',
+      '"Nováková, Jana",Luna,-,1,BLH,a,Female,"1Y, 2M, 3D",+421 900 123 456,Jana@Example.com',
+      '"Nováková, Jana",Max,-,2,SSL,d 03,Male,"2Y",-662455310,jana@example.com',
+      '"Other, Owner",Mia,-,3,BLH,a,Female,"2Y",-,other@example.com',
+      '"No, Email",Kitty,-,4,BLH,a,Female,"2Y",-,-',
+    ].join('\r\n')
+
+    const result = addExhibitors(
+      cats,
+      await readExhibitorList(new TextEncoder().encode(csv), 'exhibitor-list.csv'),
+    )
+    const jana = { email: 'jana@example.com', name: 'Jana Nováková', phone: '+421 900 123 456' }
+    expect(result.cats.map((cat) => [cat.catalogNumber, cat.name, cat.owner])).toEqual([
+      [1, 'Luna', jana],
+      [2, 'Max', jana],
+      // An owner already in the cat list is kept.
+      [3, 'Mia', { email: 'listed@example.com', name: undefined, phone: undefined }],
+      [5, undefined, undefined],
+    ])
+    expect(result.errors).toEqual([])
+    expect(result.warnings.map((warning) => warning.message)).toEqual([
+      'Exhibitor list: cat 2 has breed "SSL" (cat list: "SFL").',
+      'Exhibitor list: no row for cats 5; they are imported without a name and owner.',
+      'Exhibitor list: cats 4 are not in the cat list and were ignored.',
+      'Exhibitor list: cats 4 have no owner email, so they get no owner.',
+      expect.stringContaining('1 phone numbers look damaged (e.g. "-662455310")'),
+    ])
+  })
+
   it("suggests session dates from the show's start and end date", () => {
     const sessions = ['Piatok', 'Sobota 1', 'Nedeľa 2', 'Extra']
     expect(suggestSessionDates(sessions, '2024-12-28T12:00:00.000Z', '2024-12-29')).toEqual({
@@ -411,7 +497,7 @@ describe('Show import into the database', () => {
     const login = (collection: 'admins' | 'users', email: string) =>
       payload.login({ collection, data: { email, password: 'test-password' } })
 
-    const post = async (token: string) => {
+    const post = async (token: string, exhibitors?: string) => {
       const body = new FormData()
       body.append(
         'file',
@@ -420,6 +506,9 @@ describe('Show import into the database', () => {
         }),
         'show.xlsx',
       )
+      if (exhibitors) {
+        body.append('exhibitors', new Blob([exhibitors], { type: 'text/csv' }), 'exhibitors.csv')
+      }
       body.append('_payload', JSON.stringify({ mode: 'preview' }))
       return handleEndpoints({
         config: payload.config,
@@ -450,6 +539,27 @@ describe('Show import into the database', () => {
       },
       errors: [],
       existingEvents: 1,
+    })
+
+    // With the exhibitor list, cats get names and owners by catalog number.
+    const withExhibitors = await post(
+      adminToken!,
+      [
+        'No,Cat Name,"Owner Name (Last, First)",Email,Phone',
+        '1,Luna,"Nováková, Jana",jana@example.com,0900 123 456',
+        '2,Bella,"Nováková, Jana",jana@example.com,0900 123 456',
+        `4,Mia,"Existing, Judge",${judges[0].email},-`,
+      ].join('\n'),
+    )
+    expect(withExhibitors.status).toBe(200)
+    expect(await withExhibitors.json()).toMatchObject({
+      owners: {
+        cats: 3,
+        people: 2,
+        existing: 1,
+        new: [{ email: 'jana@example.com', name: 'Jana Nováková', phone: '0900 123 456' }],
+      },
+      errors: [],
     })
 
     const { token: userToken } = await login('users', judges[0].email)

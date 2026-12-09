@@ -2,6 +2,9 @@ import {
   dataColumnForHeader,
   isEmail,
   isJudgeCode,
+  isJudgeValue,
+  judgeKey,
+  judgeLabel,
   isTicked,
   judgeColumnForHeader,
   requiredColumns,
@@ -11,6 +14,7 @@ import {
   type DataColumn,
   type JudgeColumn,
 } from './columns'
+import { sessionWeekday } from './sessionDates'
 import type {
   ShowImportCat,
   ShowImportContact,
@@ -106,10 +110,16 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
 
   const dataRows = rows.filter(({ cells }) => cells.some((cell) => cell.trim() !== ''))
 
-  // Any other column whose values all look like judge codes is a judging session.
+  // A judging session is any other column whose values all look like judge codes (A, B, …), or
+  // a column named after a day or a session ("Sobota 1", "Session 2") holding judges' names.
   const sessionIndexes = otherIndexes.filter((index) => {
     const values = dataRows.map(({ cells }) => (cells[index] ?? '').trim()).filter(Boolean)
-    return values.length > 0 && values.every(isJudgeCode)
+    if (values.length === 0) return false
+    if (values.every(isJudgeCode)) return true
+    const sessionHeader =
+      sessionWeekday(headers[index]) !== undefined ||
+      /^(session|posudzovanie)\b/i.test(headers[index].trim())
+    return sessionHeader && values.every(isJudgeValue)
   })
   for (const index of otherIndexes) {
     if (!sessionIndexes.includes(index)) {
@@ -117,7 +127,9 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
     }
   }
   if (sessionIndexes.length === 0) {
-    errors.push({ message: 'No session columns with judge codes (e.g. "Sobota 1") were found.' })
+    errors.push({
+      message: 'No session columns with judges (e.g. "Sobota 1" with A, B, … or names) were found.',
+    })
   }
 
   const sessions = sessionIndexes.map((index) => headers[index].trim())
@@ -131,6 +143,7 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
 
   const cats: ShowImportCat[] = []
   const judgeCodes = new Set<string>()
+  const judgeLabels = new Map<string, string>()
   const rowsByCatalogNumber = new Map<number, number>()
 
   for (const { row, cells } of dataRows) {
@@ -204,8 +217,13 @@ export function mapRows({ headers, rows }: SheetTable): ShowImportData {
 
     const judges: Record<string, string> = {}
     sessionIndexes.forEach((index, sessionPosition) => {
-      const code = (cells[index] ?? '').trim().toUpperCase()
-      if (!code) return
+      const written = (cells[index] ?? '').trim()
+      if (!written) return
+      // The same judge written slightly differently ("Gruhn Michael " vs "gruhn michael") is
+      // one judge, shown as first written.
+      const key = judgeKey(written)
+      if (!judgeLabels.has(key)) judgeLabels.set(key, judgeLabel(written))
+      const code = judgeLabels.get(key)!
       judges[sessions[sessionPosition]] = code
       judgeCodes.add(code)
     })
@@ -274,6 +292,7 @@ export function addJudges(data: ShowImportData, { headers, rows }: SheetTable): 
   const warnings: ShowImportIssue[] = [...data.warnings]
   const judgeContacts: Record<string, ShowImportJudge> = {}
 
+  const sessionJudges = new Map(data.judgeCodes.map((code) => [judgeKey(code), code]))
   const index = new Map<JudgeColumn, number>()
   headers.forEach((header, position) => {
     const column = judgeColumnForHeader(header)
@@ -287,12 +306,13 @@ export function addJudges(data: ShowImportData, { headers, rows }: SheetTable): 
     }
     if (cells.every((cell) => cell.trim() === '')) continue
 
-    const code = value('code').toUpperCase()
+    // A judge in the sheet is matched to the cat list by code or name, however it is written.
+    const code = sessionJudges.get(judgeKey(value('code'))) ?? judgeLabel(value('code'))
     const email = value('email').toLowerCase()
     const issue = (message: string) => errors.push({ row, message: `Judges sheet: ${message}` })
 
-    if (!isJudgeCode(code)) {
-      issue(`judge code "${value('code')}" must be 1–3 letters or digits.`)
+    if (!isJudgeValue(value('code'))) {
+      issue(`judge "${value('code')}" must be a code (1–3 letters or digits) or a name.`)
     } else if (judgeContacts[code]) {
       issue(`judge code ${code} is already used in row ${judgeContacts[code].row}.`)
     } else if (!isEmail(email)) {

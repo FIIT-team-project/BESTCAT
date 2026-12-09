@@ -86,6 +86,24 @@ export const isTicked = (value: string) => {
 /** Judge codes in session columns are short, e.g. A or J12. */
 export const isJudgeCode = (value: string) => /^[a-z0-9]{1,3}$/i.test(value.trim())
 
+/** A judge's name written in a session column instead of a code, e.g. "Cornelia Hungerecker". */
+export const isJudgeName = (value: string) => /^\p{L}[\p{L} .'’-]{1,79}$/u.test(value.trim())
+
+/** How a judge is written in the file: a code (A, B, …) or a name. */
+export const isJudgeValue = (value: string) => isJudgeCode(value) || isJudgeName(value)
+
+/** Compares judges written slightly differently: case, diacritics and spaces do not matter. */
+export const judgeKey = (value: string) =>
+  normalizeHeader(value)
+    .replace(/[\s.'’-]+/g, ' ')
+    .trim()
+
+/** The judge as shown in the app: codes in capitals, names as written with single spaces. */
+export const judgeLabel = (value: string) => {
+  const trimmed = value.trim().replace(/\s+/g, ' ')
+  return isJudgeCode(trimmed) ? trimmed.toUpperCase() : trimmed
+}
+
 /** True for the row holding the column headers. */
 export const isHeaderRow = (cells: string[]) => {
   const columns = new Set(cells.map(dataColumnForHeader))

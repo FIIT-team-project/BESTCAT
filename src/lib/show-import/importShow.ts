@@ -2,6 +2,7 @@ import type { Payload, PayloadRequest } from 'payload'
 
 import type { Cat, Show } from '@/payload-types'
 
+import { isJudgeCode } from './columns'
 import { importContacts, resolveContacts } from './contacts'
 import {
   judgeFromFile,
@@ -19,8 +20,9 @@ export class ShowImportError extends Error {
 const isDate = (value: string | undefined) =>
   !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
 
-/** Event name shown to staff and exhibitors, e.g. "Sobota 1 – Judge A". */
-export const eventName = (session: string, judgeCode: string) => `${session} – Judge ${judgeCode}`
+/** Event name shown to staff and exhibitors, e.g. "Sobota 1 – Judge A" or "Sobota 1 – Anna Nováková". */
+export const eventName = (session: string, judge: string) =>
+  `${session} – ${isJudgeCode(judge) ? `Judge ${judge}` : judge}`
 
 async function checkOptions(
   payload: Payload,

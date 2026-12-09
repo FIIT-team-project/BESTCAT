@@ -24,7 +24,7 @@ const cellToString = (value: ExcelJS.CellValue): string => {
   return String(value)
 }
 
-type Sheet = {
+export type Sheet = {
   name: string
   /** Only rows that contain something, with their spreadsheet row numbers. */
   rows: { row: number; cells: string[] }[]
@@ -36,7 +36,7 @@ type Sheet = {
  * Uses the streaming reader, which skips drawings and charts: the regular reader crashes on charts
  * written by some generators (e.g. Python's openpyxl), and the organizer's file is script-generated.
  */
-async function readSheets(data: ArrayBuffer | Uint8Array): Promise<Sheet[]> {
+export async function readSheets(data: ArrayBuffer | Uint8Array): Promise<Sheet[]> {
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(
     Readable.from([Buffer.from(data as Uint8Array)]),
     {
@@ -64,10 +64,10 @@ async function readSheets(data: ArrayBuffer | Uint8Array): Promise<Sheet[]> {
   return sheets
 }
 
-const findHeaderRow = (sheet: Sheet, isHeader: (cells: string[]) => boolean) =>
+export const findHeaderRow = (sheet: Sheet, isHeader: (cells: string[]) => boolean) =>
   sheet.rows.find(({ row, cells }) => row <= headerSearchRows && isHeader(cells))
 
-const readTable = (sheet: Sheet, header: Sheet['rows'][number]): SheetTable => {
+export const readTable = (sheet: Sheet, header: Sheet['rows'][number]): SheetTable => {
   const columnCount = Math.max(...sheet.rows.map(({ cells }) => cells.length))
   const pad = (cells: string[]) =>
     Array.from({ length: columnCount }, (_, index) => cells[index] ?? '')
