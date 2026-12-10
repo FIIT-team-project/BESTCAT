@@ -29,6 +29,7 @@ import { getShowNavigation } from '@/features/ui-top-bar/data/get-show-navigatio
 import { requireUser } from '@/shared/access/require-user'
 import { isJudge, requireJudge } from '@/shared/access/judge'
 import { isSteward } from '@/shared/access/is-steward'
+import { findRoles } from '@/shared/data/roles'
 
 vi.mock('@/shared/access/require-user', () => ({ requireUser: vi.fn() }))
 vi.mock('next/navigation', () => ({
@@ -233,6 +234,52 @@ describe('Event queue', () => {
     expect(listing).toContain(otherEvent.name)
     expect(listing).not.toContain('Open queue')
     await expect(JudgingQueueView({ eventId: event.id })).rejects.toThrow('notFound')
+  })
+
+  it('limits chief steward permissions to the assigned show', async () => {
+    const show = await payload.create({
+      collection: 'shows',
+      data: {
+        chief_steward: outsider.id,
+        organization: 'WCF',
+        show_name: 'Other show',
+        city: 'Bratislava',
+        country: 'Slovakia',
+        license_number: 'L#other',
+        start_date: '2026-12-29',
+        end_date: '2026-12-29',
+        is_active: false,
+      },
+    })
+    const otherShowEvent = await payload.create({
+      collection: 'events',
+      data: {
+        show: show.id,
+        judge: outsider.id,
+        name: 'Other show table',
+        event_type: 'table',
+        event_date: '2026-12-29',
+        status: 'planned',
+      },
+    })
+
+    try {
+      const showId = typeof event.show === 'number' ? event.show : event.show.id
+      expect(await findRoles(payload, chiefSteward, showId)).toContain('chief-steward')
+      expect(await findRoles(payload, chiefSteward, show.id)).not.toContain('chief-steward')
+      const { docs } = await payload.find({
+        collection: 'events',
+        user: chiefSteward,
+        overrideAccess: false,
+        pagination: false,
+        depth: 0,
+      })
+      expect(docs.map(({ id }) => id)).toEqual(expect.arrayContaining([event.id, otherEvent.id]))
+      expect(docs.map(({ id }) => id)).not.toContain(otherShowEvent.id)
+    } finally {
+      await payload.delete({ collection: 'events', id: otherShowEvent.id })
+      await payload.delete({ collection: 'shows', id: show.id })
+    }
   })
 
   it('limits Local API event and entry visibility by assignment and ownership', async () => {
