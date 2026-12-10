@@ -1,16 +1,10 @@
-import { getFrontendSession } from '@/lib/frontend-session'
-import { findActiveShow, getShowNavigation } from '@/lib/shows'
+import { LogoutDialog } from '@/features/auth/components/logout-dialog'
+import { TopBar } from '@/features/ui-top-bar/components/top-bar'
 
-import { TopBar } from './top-bar'
-
-export default async function ShowLayout({ children }: { children: React.ReactNode }) {
-  const { payload, user } = await getFrontendSession()
-  const show = await findActiveShow(payload)
-  const navigation = await getShowNavigation(payload, user, show?.id)
-
+export default function ShowLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <TopBar {...navigation} activeShowName={show?.show_name} />
+      <TopBar logoutDialog={LogoutDialog} />
       <main className="flex flex-1 flex-col">{children}</main>
     </>
   )

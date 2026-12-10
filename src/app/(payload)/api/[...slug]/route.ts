@@ -9,7 +9,7 @@ import {
   REST_PUT,
 } from '@payloadcms/next/routes'
 
-import { withAdminREST } from '@/collections/access/withAdminREST'
+import { withAdminREST } from '@/collections/access/with-admin-rest'
 
 export const GET = withAdminREST(REST_GET(config))
 export const POST = withAdminREST(REST_POST(config))
@@ -17,4 +17,3 @@ export const DELETE = withAdminREST(REST_DELETE(config))
 export const PATCH = withAdminREST(REST_PATCH(config))
 export const PUT = withAdminREST(REST_PUT(config))
 export const OPTIONS = withAdminREST(REST_OPTIONS(config))
-

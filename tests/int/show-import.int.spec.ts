@@ -8,10 +8,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import config from '@/payload.config'
 import type { Show, User } from '@/payload-types'
-import { importShow, ShowImportError } from '@/lib/show-import/importShow'
-import { mapRows, type SheetTable } from '@/lib/show-import/mapRows'
-import { readSpreadsheet } from '@/lib/show-import/readSpreadsheet'
-import type { ShowImportData, ShowImportOptions } from '@/lib/show-import/types'
+import { importShow, ShowImportError } from '@/features/show-import/data/import-show'
+import { mapRows, type SheetTable } from '@/features/show-import/spreadsheet/map-rows'
+import { readSpreadsheet } from '@/features/show-import/spreadsheet/read-spreadsheet'
+import type { ShowImportData, ShowImportOptions } from '@/features/show-import/types'
 
 const fixture = path.resolve('tests/fixtures/show-import-hrnciarovce-2024.xlsx')
 
@@ -116,12 +116,13 @@ describe('Show import spreadsheet mapping', () => {
       table(
         [...headers, 'Sobota 1'],
         ['1', 'BLH', 'a', 'Female', 'CACE', '1', 'Adult', 'A'],
-        ['1', 'BLH', 'a', 'Female', 'CACE', 'x', 'Adult', 'B'],
+        ['1', 'BLH', 'a', 'Female', 'invalid', 'x', 'Adult', 'B'],
         ['', '', '', '', '', '', '', ''],
       ),
     )
     expect(result.errors).toEqual([
       { row: 3, message: 'Catalog number 1 is already used in row 2.' },
+      { row: 3, message: 'Unknown show class "invalid".' },
       { row: 3, message: '"Kategória" must be a positive whole number, got "x".' },
     ])
   })
@@ -274,7 +275,7 @@ describe('Show import into the database', () => {
     const login = (collection: 'admins' | 'users', email: string) =>
       payload.login({ collection, data: { email, password: 'test-password' } })
 
-    const post = async (token: string) => {
+    const post = async (token: string, requestBody: object = { mode: 'preview' }) => {
       const body = new FormData()
       body.append(
         'file',
@@ -283,7 +284,7 @@ describe('Show import into the database', () => {
         }),
         'show.xlsx',
       )
-      body.append('_payload', JSON.stringify({ mode: 'preview' }))
+      body.append('_payload', JSON.stringify(requestBody))
       return handleEndpoints({
         config: payload.config,
         payloadInstanceCacheKey: databaseDir,
@@ -305,6 +306,15 @@ describe('Show import into the database', () => {
       counts: { 'Sobota 1': { A: 29, B: 28, C: 28, D: 25 } },
       errors: [],
       existingEvents: 1,
+    })
+
+    const invalid = await post(adminToken!, {
+      mode: 'import',
+      options: { judges: { A: '1' }, sessionDates: { 'Sobota 1': '2024-12-28' } },
+    })
+    expect(invalid.status).toBe(400)
+    expect(await invalid.json()).toEqual({
+      errors: [{ message: 'Import options are missing or invalid.' }],
     })
 
     const { token: userToken } = await login('users', judges[0].email)

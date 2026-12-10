@@ -5,11 +5,15 @@ assigned to each cat in every table judging session. The admin imports it on the
 in the admin dashboard (**Import cats and judging schedule**, below the show fields; the show has
 to be saved first).
 
+The admin field, endpoint, and spreadsheet processing live in `src/features/show-import/`.
+The Shows collection registers the admin field and endpoint.
+
 ## Flow
 
 1. **Check file** uploads the spreadsheet to `POST /api/shows/:id/import` with `mode: 'preview'`.
-   The server maps it to plain data (`src/lib/show-import/mapRows.ts`) and returns the number of
-   cats per session and judge code, errors and warnings. Nothing is saved.
+   The server maps it to plain data (`src/features/show-import/spreadsheet/map-rows.ts`) and returns
+   the number of cats per session and judge code, errors and warnings. The preview checks show
+   classes against the options in the Cats collection. Nothing is saved.
 2. The admin chooses a user for each judge code (A, B, …), optionally a steward, and a date for
    each session.
 3. **Import** sends the file again with `mode: 'import'` and these choices. The server creates:

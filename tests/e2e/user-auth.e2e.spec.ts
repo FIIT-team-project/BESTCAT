@@ -70,10 +70,10 @@ test.describe('Regular user pages', () => {
     await page.getByLabel('Email', { exact: true }).fill(email)
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Log in', exact: true }).click()
-    await expect(page).toHaveURL(`${serverURL}/live-calling`)
+    await expect(page).toHaveURL(`${serverURL}/calling-board`)
 
     await page.goto(`${serverURL}/login`)
-    await expect(page).toHaveURL(`${serverURL}/live-calling`)
+    await expect(page).toHaveURL(`${serverURL}/calling-board`)
     const accountMenu = page.getByRole('button', { name: 'Login test user', exact: true })
     await expect(accountMenu.getByText('L', { exact: true })).toBeVisible()
     const logoutOption = page.getByRole('menuitem', { name: 'Log out', exact: true })
@@ -85,7 +85,7 @@ test.describe('Regular user pages', () => {
     await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(confirmation).toBeHidden()
     await expect(accountMenu).toBeFocused()
-    await expect(page).toHaveURL(`${serverURL}/live-calling`)
+    await expect(page).toHaveURL(`${serverURL}/calling-board`)
     await page.reload()
     await expect(
       page
@@ -194,7 +194,7 @@ test.describe('Regular user pages', () => {
       await page.getByLabel('Email', { exact: true }).fill(email)
       await page.getByLabel('Password', { exact: true }).fill(password)
       await page.getByRole('button', { name: 'Log in' }).click()
-      await expect(page).toHaveURL(`${serverURL}/live-calling`)
+      await expect(page).toHaveURL(`${serverURL}/calling-board`)
 
       await payload.update({
         collection: 'events',
@@ -216,7 +216,7 @@ test.describe('Regular user pages', () => {
         'Morning judging',
       ])
       await page.getByRole('link', { name: 'Open queue for Afternoon ring' }).click()
-      const queueURL = `${serverURL}/staff/events/${afternoon.id}/steward`
+      const queueURL = `${serverURL}/staff/events/${afternoon.id}/judging-queue`
       await expect(page).toHaveURL(queueURL, { timeout: 30_000 })
       await expect(page.getByRole('heading', { name: 'Afternoon ring' })).toBeVisible()
       await expect(staffLink).toHaveAttribute('aria-current', 'location')
@@ -255,7 +255,7 @@ test.describe('Regular user pages', () => {
     await page.getByLabel('New password', { exact: true }).fill('updated-user-password')
     await page.getByLabel('Confirm password', { exact: true }).fill('updated-user-password')
     await page.getByRole('button', { name: 'Reset password', exact: true }).click()
-    await expect(page).toHaveURL(`${serverURL}/live-calling`)
+    await expect(page).toHaveURL(`${serverURL}/calling-board`)
     await expect(page.getByRole('navigation', { name: 'Show views' })).toBeVisible()
 
     await page.goto(resetURL)
