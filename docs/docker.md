@@ -155,8 +155,8 @@ Back up the database and uploaded media before deploying schema changes.
 ## Schema changes
 
 Production uses the committed migrations in `src/migrations/`. Payload runs pending
-migrations during its first initialization, before serving application data. The initial
-migration creates all required tables, so a fresh container does not need an interactive
+migrations during its first initialization, before serving application data. The committed
+migrations create the required tables, so a fresh container does not need an interactive
 schema confirmation. The health check requests `/login` and verifies initialization.
 
 After changing collections or fields during local development, generate a migration:
@@ -168,13 +168,6 @@ pnpm payload migrate:create describe_the_change
 Review and commit the generated TypeScript migration, JSON schema snapshot, and updated
 `index.ts`, then rebuild the image. Production does not automatically push schema changes.
 Keep one application instance for this SQLite setup.
-
-The original migration history was squashed into `20261123_100230_initial`. Before
-deploying this version to an existing database, ensure all five original migrations
-have been applied, through `20261202_095352_cleanup_redundant_fields`, and back up the
-database. A database with only part of that history will not receive the missing
-schema changes automatically. The removed migrations can no longer be rolled back
-individually; restore a backup if the earlier schema is needed.
 
 See the [Payload migration documentation](https://payloadcms.com/docs/database/migrations)
 and [Next.js standalone output documentation](https://nextjs.org/docs/app/api-reference/config/next-config-js/output).
