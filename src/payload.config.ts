@@ -61,6 +61,12 @@ export default buildConfig({
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
   onInit: async (payload) => {
+    if (!process.env.BREVO_API_KEY) {
+      payload.logger.warn(
+        'No SMS provider configured. SMS messages will be written to the console.',
+      )
+    }
+
     const email = process.env.ADMIN_EMAIL?.trim()
     const password = process.env.ADMIN_PASSWORD
     if (!email || !password) return
