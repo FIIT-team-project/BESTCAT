@@ -1,16 +1,14 @@
 import type { CollectionConfig } from 'payload'
 
-import { isAdmin } from '@/shared/access/is-admin'
-
-import { readEvent } from './access/events'
+import { createEvent, manageEvent, readEvent } from './access/events'
 
 export const Events: CollectionConfig = {
   slug: 'events',
   access: {
-    create: isAdmin,
+    create: createEvent,
     read: readEvent,
-    update: isAdmin,
-    delete: isAdmin,
+    update: manageEvent,
+    delete: manageEvent,
   },
   admin: {
     useAsTitle: 'name',

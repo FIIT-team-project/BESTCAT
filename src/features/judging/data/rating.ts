@@ -4,6 +4,7 @@ import type { Payload } from 'payload'
 
 import type { Cat, CatEventEntry, Event, User } from '@/payload-types'
 import { isJudge } from '@/shared/access/judge'
+import { hasRole } from '@/shared/access/roles'
 import { requireUser } from '@/shared/access/require-user'
 
 export class JudgingEntryError extends Error {}
@@ -23,6 +24,8 @@ async function findEntryForJudge(
   eventId: Event['id'],
   entryId: CatEventEntry['id'],
 ) {
+  if (!hasRole(user, 'judge')) return null
+
   const {
     docs: [entry],
   } = await payload.find({

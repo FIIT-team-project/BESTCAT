@@ -105,7 +105,12 @@ test.describe('Regular user pages', () => {
     test.slow()
     const staff = await payload.create({
       collection: 'users',
-      data: { email: `e2e-staff-${randomUUID()}@example.com`, password, name: 'Schedule staff' },
+      data: {
+        email: `e2e-staff-${randomUUID()}@example.com`,
+        password,
+        name: 'Schedule staff',
+        roles: ['judge', 'steward', 'chief-steward'],
+      },
     })
     const showIds: number[] = []
     const createShow = async (name: string, active: boolean) => {
@@ -197,6 +202,15 @@ test.describe('Regular user pages', () => {
       await expect(page).toHaveURL(`${serverURL}/calling-board`)
 
       await payload.update({
+        collection: 'users',
+        id: userID,
+        data: { roles: ['judge', 'steward'] },
+      })
+      await page.goto(`${serverURL}/login`)
+      await expect(page).toHaveURL(`${serverURL}/staff`)
+      await expect(page.getByText('No staff events available.')).toBeVisible()
+
+      await payload.update({
         collection: 'events',
         id: afternoon.id,
         data: { judge: userID },
@@ -221,6 +235,7 @@ test.describe('Regular user pages', () => {
       await expect(page.getByRole('heading', { name: 'Afternoon ring' })).toBeVisible()
       await expect(staffLink).toHaveAttribute('aria-current', 'location')
     } finally {
+      await payload.update({ collection: 'users', id: userID, data: { roles: [] } })
       if (showIds.length) {
         await payload.delete({ collection: 'events', where: { show: { in: showIds } } })
         await payload.delete({ collection: 'shows', where: { id: { in: showIds } } })

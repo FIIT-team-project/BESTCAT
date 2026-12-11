@@ -1,24 +1,18 @@
 import 'server-only'
 
-import type { Payload } from 'payload'
-
 import type { User } from '@/payload-types'
-import { isExhibitor } from '@/shared/access/exhibitor'
+import { hasRole, hasStaffRole } from '@/shared/access/roles'
 import { getUser } from '@/shared/auth/get-user'
-import { findRoles } from '@/shared/data/roles'
 
-import { findActiveShow } from '@/shared/data/find-active-show'
 import { roleNavigationLinks } from './role-navigation-links'
 
-export async function getLandingPath(payload: Payload, user: User) {
-  const show = await findActiveShow(payload)
-  const [primaryRole] = await findRoles(payload, user, show?.id)
-  if (primaryRole) return roleNavigationLinks[primaryRole].href
-
-  return (await isExhibitor(payload, user)) ? roleNavigationLinks.exhibitor.href : '/'
+export function getLandingPath(user: User) {
+  if (hasRole(user, 'exhibitor')) return roleNavigationLinks.exhibitor.href
+  if (hasStaffRole(user)) return roleNavigationLinks.staff.href
+  return '/'
 }
 
 export async function getSignedInLandingPath() {
-  const { payload, user } = await getUser()
-  if (user) return getLandingPath(payload, user)
+  const { user } = await getUser()
+  if (user) return getLandingPath(user)
 }

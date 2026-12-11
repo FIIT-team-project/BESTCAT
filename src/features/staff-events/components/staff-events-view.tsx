@@ -26,7 +26,7 @@ export async function StaffEventsView() {
   return (
     <>
       <header>
-        <h1 className="text-2xl font-semibold">{roleNavigationLinks.judge.label}</h1>
+        <h1 className="text-2xl font-semibold">{roleNavigationLinks.staff.label}</h1>
       </header>
 
       {sections.map(({ status, label, events }) => (

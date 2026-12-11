@@ -23,17 +23,15 @@ frontend as an anonymous visitor. The schedule and calling board are public.
 Frontend permission helpers take this typed user. Payload access callbacks receive the original
 request identity and check its collection before applying collection-specific permissions.
 
-The event queue requires a judge or steward assignment on that event. Rating requires its judge
-assignment. Queue and rating actions also check that the submitted entry belongs to that event.
-Exhibitor views require at least one owned cat. Entry details require ownership of the cat in that
-entry, including for past shows.
+Stored roles on the user grant access to the exhibitor and staff sections. Each event queue requires
+the corresponding judge or steward role and an assignment on that event. Rating requires the judge
+role and assignment. Queue and rating actions also check that the submitted entry belongs to the
+event. Exhibitor entry details require the exhibitor role and ownership of the cat in that entry.
 
-With Local API access checks enabled, events are visible to their assigned staff, the show's chief
-steward, and exhibitors with a cat entered in them. Entry records are visible to their cat's owner
-and to assigned event staff. Assigned staff can update the queue, while rating fields and the rated
-status require the assigned judge. Event edits, entry creation and deletion, and changes to an
-entry's cat, event, or queue number require an administrator. The feature actions also enforce
-workflow transitions. Public views use separate server-side queries limited to display fields.
+Collection permissions and the fields exposed to each role are described in
+[Collection permissions](../collection-permissions.md). Public views use separate server-side
+queries limited to display fields. Local API operations enforce collection access when
+`overrideAccess: false` is set.
 
 ## Consequences
 

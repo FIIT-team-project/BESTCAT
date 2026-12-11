@@ -15,7 +15,8 @@ The Shows collection registers the admin field and endpoint.
    the number of cats per session and judge code, errors and warnings. The preview checks show
    classes against the options in the Cats collection. Nothing is saved.
 2. The admin chooses a user for each judge code (A, B, …), optionally a steward, and a date for
-   each session.
+   each session. Assign the corresponding role to each user in the **Users** collection so they
+   can use their event queues.
 3. **Import** sends the file again with `mode: 'import'` and these choices. The server creates:
    - one `cats` document per row,
    - one `events` document (`event_type: 'table'`) per session and judge code, named e.g.
@@ -75,4 +76,4 @@ header (case, diacritics and dots do not matter), so their order does not matter
   field on events.
 - `catalog_number`, `show_class`, `wcf_group` and `category` live on `cats`, which assumes the cat
   data is recreated for every show.
-- Judges are not checked for breed qualifications; users have no roles yet.
+- Judges are not checked for breed qualifications.

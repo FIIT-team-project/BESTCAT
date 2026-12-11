@@ -3,6 +3,8 @@ import 'server-only'
 import type { Cat, CatEventEntriesSelect, CatEventEntry, Event } from '@/payload-types'
 import { requireExhibitor } from '@/shared/access/exhibitor'
 import { requireUser } from '@/shared/access/require-user'
+import { hasRole } from '@/shared/access/roles'
+import { findActiveShow } from '@/shared/data/find-active-show'
 
 const listFields = {
   cat: true,
@@ -15,11 +17,14 @@ async function findActiveEntries<Select extends CatEventEntriesSelect<true>>(
   view: 'queue' | 'results',
 ) {
   const { payload, user } = await requireExhibitor()
+  const show = await findActiveShow(payload)
+  if (!show) return []
+
   const { docs } = await payload.find({
     collection: 'cat-event-entries',
     user,
     overrideAccess: false,
-    where: { 'cat.owner': { equals: user.id }, 'event.show.is_active': { equals: true } },
+    where: { 'cat.owner': { equals: user.id }, 'event.show': { equals: show.id } },
     depth: 1,
     pagination: false,
     sort: ['event.event_date', 'queue_number'],
@@ -112,6 +117,7 @@ export async function getEntryResults() {
 
 export async function getExhibitorEntry(entryId: CatEventEntry['id']) {
   const { payload, user } = await requireUser()
+  if (!hasRole(user, 'exhibitor')) return null
   const {
     docs: [entry],
   } = await payload.find({

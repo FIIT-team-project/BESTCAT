@@ -8,7 +8,6 @@ import sharp from 'sharp'
 
 import { Users } from './collections/users'
 import { Admins } from './collections/admins'
-import { Media } from './collections/media'
 import { Cats } from './collections/cats'
 import { Shows } from './collections/shows'
 import { Events } from './collections/events'
@@ -35,7 +34,7 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
   },
-  collections: [Admins, Users, Media, Cats, Shows, Events, CatEventEntries],
+  collections: [Admins, Users, Cats, Shows, Events, CatEventEntries],
   graphQL: {
     disable: true,
   },

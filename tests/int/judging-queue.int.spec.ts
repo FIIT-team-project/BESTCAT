@@ -29,7 +29,7 @@ import { getShowNavigation } from '@/features/ui-top-bar/data/get-show-navigatio
 import { requireUser } from '@/shared/access/require-user'
 import { isJudge, requireJudge } from '@/shared/access/judge'
 import { isSteward } from '@/shared/access/is-steward'
-import { findRoles } from '@/shared/data/roles'
+import type { Role } from '@/shared/access/roles'
 
 vi.mock('@/shared/access/require-user', () => ({ requireUser: vi.fn() }))
 vi.mock('next/navigation', () => ({
@@ -54,11 +54,11 @@ describe('Event queue', () => {
   let entry: CatEventEntry
 
   const asUser = (user: User): AsUser => ({ ...user, collection: 'users' })
-  const createUser = async (email: string, name: string, phone_number?: string) =>
+  const createUser = async (email: string, name: string, roles: Role[], phone_number?: string) =>
     asUser(
       await payload.create({
         collection: 'users',
-        data: { email, password: 'test-password', name, phone_number },
+        data: { email, password: 'test-password', name, roles, phone_number },
       }),
     )
   const reload = () => payload.findByID({ collection: 'cat-event-entries', id: entry.id })
@@ -82,11 +82,11 @@ describe('Event queue', () => {
       },
     })
 
-    judge = await createUser('judge@example.com', 'Judge')
-    steward = await createUser('steward@example.com', 'Steward')
-    outsider = await createUser('outsider@example.com', 'Outsider')
-    chiefSteward = await createUser('chief@example.com', 'Chief steward')
-    owner = await createUser('owner@example.com', 'Owner', '0900 123 456')
+    judge = await createUser('judge@example.com', 'Judge', ['judge'])
+    steward = await createUser('steward@example.com', 'Steward', ['steward'])
+    outsider = await createUser('outsider@example.com', 'Outsider', ['judge', 'steward'])
+    chiefSteward = await createUser('chief@example.com', 'Chief steward', ['chief-steward'])
+    owner = await createUser('owner@example.com', 'Owner', ['exhibitor'], '0900 123 456')
     admin = {
       ...(await payload.create({
         collection: 'admins',
@@ -187,17 +187,34 @@ describe('Event queue', () => {
     vi.mocked(requireUser).mockResolvedValue({ payload, user: outsider })
     expect(await JudgingQueueView({ eventId: otherEvent.id })).toBeTruthy()
     await expect(JudgingQueueView({ eventId: event.id })).rejects.toThrow('notFound')
+
+    const formerSteward = { ...steward, roles: [] }
+    vi.mocked(requireUser).mockResolvedValue({ payload, user: formerSteward })
+    await expect(JudgingQueueView({ eventId: event.id })).rejects.toThrow('notFound')
+    await expect(
+      payload.update({
+        collection: 'cat-event-entries',
+        id: entry.id,
+        user: formerSteward,
+        data: { cat_status: 'called' },
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow()
   })
 
-  it('shows one staff link when a user has multiple staff roles', async () => {
-    await payload.update({ collection: 'events', id: event.id, data: { steward: judge.id } })
-    try {
-      const showId = typeof event.show === 'number' ? event.show : event.show.id
-      const { links } = await getShowNavigation(payload, judge, showId)
-      expect(links.filter((link) => link.href === '/staff')).toHaveLength(1)
-    } finally {
-      await payload.update({ collection: 'events', id: event.id, data: { steward: steward.id } })
-    }
+  it('shows both sections for an exhibitor with staff roles before they have any assignments', async () => {
+    const user = await createUser('dual-role@example.com', 'Dual role', [
+      'exhibitor',
+      'judge',
+      'steward',
+    ])
+    const { links } = getShowNavigation(user)
+    expect(links.map((link) => link.label)).toEqual(['My Entries', 'My Events', 'Show'])
+
+    vi.mocked(requireUser).mockResolvedValue({ payload, user })
+    const listing = renderToStaticMarkup(await StaffEventsView())
+    expect(listing).toContain('No staff events available.')
+    await expect(JudgingQueueView({ eventId: event.id })).rejects.toThrow('notFound')
   })
 
   it('shows planned events on the schedule and only ongoing events on the calling board', async () => {
@@ -264,9 +281,6 @@ describe('Event queue', () => {
     })
 
     try {
-      const showId = typeof event.show === 'number' ? event.show : event.show.id
-      expect(await findRoles(payload, chiefSteward, showId)).toContain('chief-steward')
-      expect(await findRoles(payload, chiefSteward, show.id)).not.toContain('chief-steward')
       const { docs } = await payload.find({
         collection: 'events',
         user: chiefSteward,
@@ -303,7 +317,7 @@ describe('Event queue', () => {
     expect(await entryIds(owner)).toEqual([entry.id])
     expect(await entryIds(steward)).toEqual([entry.id])
     expect(await entryIds(outsider)).toEqual([])
-    expect(await entryIds(chiefSteward)).toEqual([])
+    expect(await entryIds(chiefSteward)).toEqual([entry.id])
     expect(await entryIds(admin)).toEqual([entry.id])
   })
 
@@ -326,7 +340,11 @@ describe('Event queue', () => {
       })
 
     await expect(changeEntry(owner, { cat_status: 'called' })).rejects.toThrow()
-    await expect(changeEntry(chiefSteward, { cat_status: 'called' })).rejects.toThrow()
+    await expect(changeEntry(chiefSteward, { cat_status: 'called' })).resolves.toMatchObject({
+      cat_status: 'called',
+    })
+    await expect(changeEntry(chiefSteward, { score: 9, cat_status: 'rated' })).rejects.toThrow()
+    await changeEntry(chiefSteward, { cat_status: 'waiting' })
     await expect(changeEntry(steward, { score: 9 })).rejects.toThrow()
     await expect(changeEntry(steward, { cat_status: 'rated' })).rejects.toThrow()
     await expect(changeEntry(judge, { event: otherEvent.id })).rejects.toThrow()
@@ -341,7 +359,60 @@ describe('Event queue', () => {
       queue_number: 1,
     })
     await expect(changeEvent(judge)).rejects.toThrow()
+    await expect(changeEvent(chiefSteward)).resolves.toMatchObject({ status: 'planned' })
     await expect(changeEvent(admin)).resolves.toMatchObject({ status: 'planned' })
+  })
+
+  it('limits private cat and user fields while preserving assigned staff views', async () => {
+    const catId = typeof entry.cat === 'number' ? entry.cat : entry.cat.id
+    const cat = await payload.findByID({
+      collection: 'cats',
+      id: catId,
+      user: steward,
+      overrideAccess: false,
+      depth: 0,
+    })
+    expect(cat).toMatchObject({ catalog_number: 254, breed: 'Maine Coon', sex: 'female' })
+    expect(cat).not.toHaveProperty('owner')
+    expect(cat).not.toHaveProperty('name')
+    const staffUser = await payload.findByID({
+      collection: 'users',
+      id: judge.id,
+      user: steward,
+      overrideAccess: false,
+    })
+    expect(staffUser.name).toBe('Judge')
+    expect(staffUser).not.toHaveProperty('email')
+    expect(staffUser).not.toHaveProperty('phone_number')
+    const stewardEntry = await payload.findByID({
+      collection: 'cat-event-entries',
+      id: entry.id,
+      user: steward,
+      overrideAccess: false,
+      depth: 0,
+    })
+    expect(stewardEntry).not.toHaveProperty('score')
+  })
+
+  it('enforces queue transitions even when using the Local API directly', async () => {
+    await expect(
+      payload.update({
+        collection: 'cat-event-entries',
+        id: entry.id,
+        user: steward,
+        overrideAccess: false,
+        data: { cat_status: 'absent' },
+      }),
+    ).rejects.toThrow()
+    await expect(
+      payload.update({
+        collection: 'cat-event-entries',
+        id: entry.id,
+        user: judge,
+        overrideAccess: false,
+        data: { cat_status: 'rated', score: 9 },
+      }),
+    ).rejects.toThrow()
   })
 
   it('rejects queue changes and ratings when the entry belongs to a different event', async () => {

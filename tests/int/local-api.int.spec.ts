@@ -82,7 +82,12 @@ describe('Local API', () => {
     })
     staff = await payload.create({
       collection: 'users',
-      data: { email: 'staff@example.com', password: 'test-password', name: 'Test judge' },
+      data: {
+        email: 'staff@example.com',
+        password: 'test-password',
+        name: 'Test judge',
+        roles: ['judge', 'chief-steward'],
+      },
     })
   })
 
@@ -209,6 +214,92 @@ describe('Local API', () => {
       where: { id: { equals: created.id } },
     })
     expect(remaining.totalDocs).toBe(0)
+  })
+
+  it('lets the chief steward update show details and reserves account management for admins', async () => {
+    const show = await createShow()
+    const update = (data: Partial<Show>) =>
+      payload.update({
+        collection: 'shows',
+        id: show.id,
+        data,
+        user: staff,
+        overrideAccess: false,
+      })
+    await expect(update({ show_name: 'Managed show' })).resolves.toMatchObject({
+      show_name: 'Managed show',
+    })
+    await expect(update({ chief_steward: user.id })).rejects.toThrow()
+    await expect(update({ is_active: true })).rejects.toThrow()
+    await expect(
+      payload.delete({ collection: 'shows', id: show.id, user: staff, overrideAccess: false }),
+    ).rejects.toThrow()
+    await expect(
+      payload.update({
+        collection: 'users',
+        id: user.id,
+        data: { roles: ['chief-steward'] },
+        user: staff,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow()
+    await expect(
+      payload.update({
+        collection: 'users',
+        id: staff.id,
+        data: { name: 'Not allowed' },
+        user,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow()
+  })
+
+  it('prevents a chief steward from moving events or entries to another show', async () => {
+    const show = await createShow()
+    const otherShow = await payload.create({
+      collection: 'shows',
+      data: { ...showData, chief_steward: user.id, is_active: false },
+    })
+    const makeEvent = (showId: number) =>
+      payload.create({
+        collection: 'events',
+        data: {
+          show: showId,
+          judge: staff.id,
+          name: 'Table',
+          event_type: 'table',
+          event_date: '2026-12-28',
+          status: 'planned',
+        },
+      })
+    const event = await makeEvent(show.id)
+    const otherEvent = await makeEvent(otherShow.id)
+    const cat = await payload.create({
+      collection: 'cats',
+      data: { breed: 'Test', color: 'Black', sex: 'female', catalog_number: 1 },
+    })
+    const entry = await payload.create({
+      collection: 'cat-event-entries',
+      data: { cat: cat.id, event: event.id, queue_number: 1, cat_status: 'registered' },
+    })
+    await expect(
+      payload.update({
+        collection: 'events',
+        id: event.id,
+        data: { show: otherShow.id },
+        user: staff,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow()
+    await expect(
+      payload.update({
+        collection: 'cat-event-entries',
+        id: entry.id,
+        data: { event: otherEvent.id },
+        user: staff,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow()
   })
 
   it('rejects first-admin registration once an admin already exists', async () => {

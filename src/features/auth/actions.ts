@@ -47,7 +47,7 @@ export async function loginAction(_state: AuthState, data: FormData): Promise<Au
   }
 
   if (!user) throw new Error('Payload did not return a signed-in user.')
-  redirect(await getLandingPath(await getPayloadClient(), user))
+  redirect(getLandingPath(user))
 }
 
 export async function forgotPasswordAction(_state: AuthState, data: FormData): Promise<AuthState> {

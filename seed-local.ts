@@ -1,24 +1,35 @@
 // Run against an empty database with: pnpm payload run seed-local.ts
 // Accounts (password test-password):
-//   owner@example.com   – exhibitor, sees /my-cats
-//   judge@example.com   – judge of "Table 3", opens /events/1 and rates cats
-//   steward@example.com – steward of "Table 3", opens /events/1 and calls cats
+//   owner@example.com   – exhibitor, sees My Entries
+//   judge@example.com   – judge of "Table 3", rates cats
+//   steward@example.com – exhibitor, steward of "Table 3", and chief steward
 //   admin@example.com   – admin panel /admin
 import config from '@payload-config'
 import { getPayload } from 'payload'
 
+import type { Role } from './src/shared/access/roles'
+
 const payload = await getPayload({ config })
 
-const createUser = (email: string, name: string, phone_number?: string) =>
+const createUser = (email: string, name: string, roles: Role[], phone_number?: string) =>
   payload.create({
     collection: 'users',
-    data: { email, password: 'test-password', name, phone_number },
+    data: { email, password: 'test-password', name, roles, phone_number },
   })
 
-const owner = await createUser('owner@example.com', 'Owner', '+421 900 123 456')
-const otherOwner = await createUser('other@example.com', 'Other owner', '+421 900 654 321')
-const judge = await createUser('judge@example.com', 'Anna Nováková')
-const steward = await createUser('steward@example.com', 'Peter Steward')
+const owner = await createUser('owner@example.com', 'Owner', ['exhibitor'], '+421 900 123 456')
+const otherOwner = await createUser(
+  'other@example.com',
+  'Other owner',
+  ['exhibitor'],
+  '+421 900 654 321',
+)
+const judge = await createUser('judge@example.com', 'Anna Nováková', ['judge'])
+const steward = await createUser('steward@example.com', 'Peter Steward', [
+  'exhibitor',
+  'steward',
+  'chief-steward',
+])
 
 await payload.create({
   collection: 'admins',
@@ -58,7 +69,7 @@ const cats = [
   { name: 'Bella', breed: 'Siberian', number: 135, owner, status: 'waiting' },
   { name: 'Mimi', breed: 'British Shorthair', number: 162, owner, status: 'waiting' },
   { name: 'Oskar', breed: 'Ragdoll', number: 101, owner: otherOwner, status: 'waiting' },
-  { name: 'Felix', breed: 'Siamese', number: 167, owner: otherOwner, status: 'absent' },
+  { name: 'Felix', breed: 'Siamese', number: 167, owner: steward, status: 'absent' },
 ] as const
 
 for (const [index, cat] of cats.entries()) {
@@ -88,5 +99,5 @@ for (const [index, cat] of cats.entries()) {
   })
 }
 
-payload.logger.info(`Seeded. Queue: http://localhost:3000/events/${event.id}`)
+payload.logger.info(`Seeded. Queue: http://localhost:3000/staff/events/${event.id}/judging-queue`)
 await payload.destroy()

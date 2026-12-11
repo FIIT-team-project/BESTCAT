@@ -19,6 +19,7 @@ import { rateAction } from '@/features/judging/actions'
 import { getUser } from '@/shared/auth/get-user'
 import { requireUser } from '@/shared/access/require-user'
 import { getShowNavigation } from '@/features/ui-top-bar/data/get-show-navigation'
+import { getSignedInLandingPath } from '@/shared/navigation/get-landing-path'
 
 const request = vi.hoisted(() => ({
   payload: null as Payload | null,
@@ -134,6 +135,37 @@ describe('Regular user authentication', () => {
     expect((await requireUser()).user).toMatchObject({ email, collection: 'users' })
   })
 
+  it('uses role changes on the next request with the same session', async () => {
+    await expect(loginAction({}, form({ email, password: userPassword }))).rejects.toThrow(
+      'redirect:/',
+    )
+    const { user } = await requireUser()
+    const { user: admin } = await payload.login({
+      collection: 'admins',
+      data: { email, password: adminPassword },
+    })
+    const setRoles = (roles: typeof user.roles) =>
+      payload.update({
+        collection: 'users',
+        id: user.id,
+        user: admin,
+        overrideAccess: false,
+        data: { roles },
+      })
+
+    try {
+      await setRoles(['steward'])
+      await expect(getSignedInLandingPath()).resolves.toBe('/staff')
+      await setRoles(['steward', 'exhibitor'])
+      await expect(getSignedInLandingPath()).resolves.toBe('/exhibitor/ongoing')
+      const { links } = getShowNavigation((await requireUser()).user)
+      expect(links.map((link) => link.label)).toEqual(['My Entries', 'My Events', 'Show'])
+    } finally {
+      await setRoles([])
+    }
+    await expect(getSignedInLandingPath()).resolves.toBe('/')
+  })
+
   it('treats a valid admin session as anonymous on the frontend', async () => {
     await expect(requireUser()).rejects.toThrow('redirect:/login')
 
@@ -148,7 +180,7 @@ describe('Regular user authentication', () => {
 
     const { user } = await getUser()
     expect(user).toBeNull()
-    expect(await getShowNavigation(payload, user)).toEqual({
+    expect(getShowNavigation(user)).toEqual({
       links: [{ href: '/calling-board', label: 'Show', sectionHref: '/schedule' }],
       name: undefined,
     })
