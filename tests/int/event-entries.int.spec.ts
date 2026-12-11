@@ -13,6 +13,7 @@ import config from '@/payload.config'
 import type { Cat, CatEventEntry, Event, User } from '@/payload-types'
 import { rateEntry } from '@/features/judging/data/rating'
 import { requireUser } from '@/shared/access/require-user'
+import type { Role } from '@/shared/access/roles'
 import {
   getExhibitorEntry,
   getOngoingEntries,
@@ -35,7 +36,7 @@ describe('Exhibitor cat entries', () => {
   let databaseDir: string
   let owner: User
   let otherOwner: User
-  let unenteredOwner: User
+  let newExhibitor: User
   let judge: User
   let activeEvent: Event
   let ownEntry: CatEventEntry
@@ -49,8 +50,8 @@ describe('Exhibitor cat entries', () => {
     })
   }
 
-  const createUser = (email: string, name: string) =>
-    payload.create({ collection: 'users', data: { email, password: 'test-password', name } })
+  const createUser = (email: string, name: string, roles: Role[]) =>
+    payload.create({ collection: 'users', data: { email, password: 'test-password', name, roles } })
 
   const createCat = (owner: User, name: string, catalogNumber: number) =>
     payload.create({
@@ -120,10 +121,10 @@ describe('Exhibitor cat entries', () => {
       },
     })
 
-    owner = await createUser('owner@example.com', 'Owner')
-    otherOwner = await createUser('other@example.com', 'Other owner')
-    unenteredOwner = await createUser('unentered@example.com', 'Owner of an unentered cat')
-    judge = await createUser('judge@example.com', 'Judge')
+    owner = await createUser('owner@example.com', 'Owner', ['exhibitor'])
+    otherOwner = await createUser('other@example.com', 'Other owner', ['exhibitor'])
+    newExhibitor = await createUser('new-exhibitor@example.com', 'New exhibitor', ['exhibitor'])
+    judge = await createUser('judge@example.com', 'Judge', ['judge'])
 
     // The old show is created first, so it is inactive when the active one is added.
     const oldEvent = await createEvent(false, judge)
@@ -131,7 +132,6 @@ describe('Exhibitor cat entries', () => {
 
     const ownCat = await createCat(owner, 'Luna', 128)
     const otherCat = await createCat(otherOwner, 'Bella', 135)
-    await createCat(unenteredOwner, 'Cleo', 136)
 
     ownEntry = await createEntry(ownCat, activeEvent, 2)
     otherEntry = await createEntry(otherCat, activeEvent, 1)
@@ -190,15 +190,19 @@ describe('Exhibitor cat entries', () => {
     })
   })
 
-  it('opens the exhibitor views for owners even when their cats have no entries', async () => {
-    signInAs(unenteredOwner)
-    expect((await getShowNavigation(payload, unenteredOwner)).links).toContainEqual(
+  it('opens the exhibitor views before the user owns any cats', async () => {
+    signInAs(newExhibitor)
+    expect(getShowNavigation(newExhibitor).links).toContainEqual(
       expect.objectContaining({ label: 'My Entries' }),
     )
     await expect(EntryResultsPage()).resolves.toBeTruthy()
 
     signInAs(judge)
     await expect(EntryResultsPage()).rejects.toThrow('redirect:/')
+
+    signInAs({ ...owner, roles: [] })
+    await expect(EntryResultsPage()).rejects.toThrow('redirect:/')
+    await expect(getExhibitorEntry(ownEntry.id)).resolves.toBeNull()
   })
 
   it('links to the saved result while the event is still ongoing', async () => {

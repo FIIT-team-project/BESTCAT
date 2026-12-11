@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
+import { manageCats, readCats, readJudgingCatField, readOwnedCatField } from './access/cats'
+
 export const showClasses = [
   'CACP',
   'CACJ',
@@ -29,6 +31,7 @@ const showClassLabels: Partial<Record<ShowClass, string>> = {
 
 export const Cats: CollectionConfig = {
   slug: 'cats',
+  access: { create: manageCats, read: readCats, update: manageCats, delete: manageCats },
   admin: {
     useAsTitle: 'name',
     defaultColumns: ['catalog_number', 'name', 'breed', 'owner', 'wcf_id'],
@@ -39,6 +42,7 @@ export const Cats: CollectionConfig = {
     {
       name: 'name',
       type: 'text',
+      access: { read: readOwnedCatField },
       required: false,
     },
     {
@@ -49,6 +53,7 @@ export const Cats: CollectionConfig = {
     {
       name: 'color',
       type: 'text',
+      access: { read: readOwnedCatField },
       required: true,
     },
     {
@@ -59,6 +64,7 @@ export const Cats: CollectionConfig = {
     {
       name: 'birthday',
       type: 'date',
+      access: { read: readJudgingCatField },
       required: false,
       admin: {
         date: { pickerAppearance: 'dayOnly' },
@@ -67,12 +73,14 @@ export const Cats: CollectionConfig = {
     {
       name: 'owner',
       type: 'relationship',
+      access: { read: readOwnedCatField },
       relationTo: 'users',
       required: false,
       index: true,
     },
     {
       name: 'wcf_id',
+      access: { read: readOwnedCatField },
       label: 'WCF ID',
       type: 'text',
       required: false,
@@ -90,15 +98,18 @@ export const Cats: CollectionConfig = {
     {
       name: 'show_class',
       type: 'select',
+      access: { read: readJudgingCatField },
       options: showClasses.map((value) => ({ value, label: showClassLabels[value] ?? value })),
     },
     {
       name: 'wcf_group',
       type: 'text',
+      access: { read: readOwnedCatField },
     },
     {
       name: 'category',
       type: 'number',
+      access: { read: readOwnedCatField },
       min: 1,
     },
   ],

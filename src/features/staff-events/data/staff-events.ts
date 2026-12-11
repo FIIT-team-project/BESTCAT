@@ -1,19 +1,22 @@
 import 'server-only'
 
+import { staffEventVisibility } from '@/shared/access/event-assignments'
 import { canAccessJudgingQueue } from '@/shared/access/judging-queue'
 import { requireStaff } from '@/shared/access/require-staff'
+import { findActiveShow } from '@/shared/data/find-active-show'
 
 export async function getStaffEvents() {
-  const { payload, user, show, isChiefSteward } = await requireStaff()
+  const { payload, user } = await requireStaff()
+  const show = await findActiveShow(payload)
+  if (!show) return []
+
   const { docs: events } = await payload.find({
     collection: 'events',
     user,
     overrideAccess: false,
     where: {
       show: { equals: show.id },
-      ...(!isChiefSteward && {
-        or: [{ judge: { equals: user.id } }, { steward: { equals: user.id } }],
-      }),
+      or: staffEventVisibility(user),
     },
     sort: ['-event_date', '-event_time'],
     pagination: false,

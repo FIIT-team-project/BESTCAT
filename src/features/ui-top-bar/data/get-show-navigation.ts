@@ -1,30 +1,18 @@
 import 'server-only'
 
-import type { Payload } from 'payload'
-
-import type { Show, User } from '@/payload-types'
-import { isExhibitor } from '@/shared/access/exhibitor'
+import type { User } from '@/payload-types'
+import { hasRole, hasStaffRole } from '@/shared/access/roles'
 import { getUser } from '@/shared/auth/get-user'
 import { findActiveShow } from '@/shared/data/find-active-show'
-import { findRoles } from '@/shared/data/roles'
 
 import { roleNavigationLinks } from '@/shared/navigation/role-navigation-links'
 
-export async function getShowNavigation(payload: Payload, user: User | null, showId?: Show['id']) {
+export function getShowNavigation(user: User | null) {
   const links: { href: string; label: string; sectionHref?: string }[] = []
 
   if (user) {
-    const [roles, exhibitor] = await Promise.all([
-      findRoles(payload, user, showId),
-      isExhibitor(payload, user),
-    ])
-    const roleLinks = roles.map((role) => roleNavigationLinks[role])
-    if (exhibitor && !roleLinks.some((link) => link.href === roleNavigationLinks.exhibitor.href)) {
-      links.push(roleNavigationLinks.exhibitor)
-    }
-    for (const link of roleLinks) {
-      if (!links.some((existing) => existing.href === link.href)) links.push(link)
-    }
+    if (hasRole(user, 'exhibitor')) links.push(roleNavigationLinks.exhibitor)
+    if (hasStaffRole(user)) links.push(roleNavigationLinks.staff)
   }
 
   links.push({ href: '/calling-board', label: 'Show', sectionHref: '/schedule' })
@@ -34,6 +22,6 @@ export async function getShowNavigation(payload: Payload, user: User | null, sho
 export async function getTopBar() {
   const { payload, user } = await getUser()
   const show = await findActiveShow(payload)
-  const { links, name } = await getShowNavigation(payload, user, show?.id)
+  const { links, name } = getShowNavigation(user)
   return { links, name, activeShowName: show?.show_name }
 }

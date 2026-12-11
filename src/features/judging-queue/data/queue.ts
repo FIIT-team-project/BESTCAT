@@ -119,7 +119,15 @@ async function findQueueEntry(
   if (!canAccessJudgingQueue(entry.event, user)) {
     throw new QueueEntryError('You are not allowed to change this entry.')
   }
-  return { id: entry.id, cat_status: entry.cat_status, cat: entry.cat, event: entry.event }
+  const cat = await payload.findByID({
+    collection: 'cats',
+    id: entry.cat.id,
+    overrideAccess: true,
+    depth: 1,
+    select: { catalog_number: true, name: true, owner: true },
+    populate: { users: { phone_number: true } },
+  })
+  return { id: entry.id, cat_status: entry.cat_status, cat, event: entry.event }
 }
 
 const callableStatuses: CatEventEntry['cat_status'][] = ['registered', 'waiting', 'absent']

@@ -70,7 +70,6 @@ export interface Config {
   collections: {
     admins: Admin;
     users: User;
-    media: Media;
     cats: Cat;
     shows: Show;
     events: Event;
@@ -84,7 +83,6 @@ export interface Config {
   collectionsSelect: {
     admins: AdminsSelect<false> | AdminsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
-    media: MediaSelect<false> | MediaSelect<true>;
     cats: CatsSelect<false> | CatsSelect<true>;
     shows: ShowsSelect<false> | ShowsSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
@@ -179,6 +177,7 @@ export interface Admin {
 export interface User {
   id: number;
   name: string;
+  roles?: ('exhibitor' | 'judge' | 'steward' | 'chief-steward')[] | null;
   phone_number?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -199,25 +198,6 @@ export interface User {
     | null;
   password?: string | null;
   collection: 'users';
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "media".
- */
-export interface Media {
-  id: number;
-  alt: string;
-  updatedAt: string;
-  createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -356,10 +336,6 @@ export interface PayloadLockedDocument {
         value: number | User;
       } | null)
     | ({
-        relationTo: 'media';
-        value: number | Media;
-      } | null)
-    | ({
         relationTo: 'cats';
         value: number | Cat;
       } | null)
@@ -456,6 +432,7 @@ export interface AdminsSelect<T extends boolean = true> {
  */
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
+  roles?: T;
   phone_number?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -474,24 +451,6 @@ export interface UsersSelect<T extends boolean = true> {
         createdAt?: T;
         expiresAt?: T;
       };
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "media_select".
- */
-export interface MediaSelect<T extends boolean = true> {
-  alt?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  url?: T;
-  thumbnailURL?: T;
-  filename?: T;
-  mimeType?: T;
-  filesize?: T;
-  width?: T;
-  height?: T;
-  focalX?: T;
-  focalY?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

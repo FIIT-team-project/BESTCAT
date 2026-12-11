@@ -1,16 +1,21 @@
 import type { CollectionConfig } from 'payload'
 
-import { isAdmin } from '@/shared/access/is-admin'
-
-import { readCatEventEntry, updateCatEventEntry } from './access/cat-event-entries'
+import {
+  createCatEventEntry,
+  deleteCatEventEntry,
+  readCatEventEntry,
+  readQueueNumber,
+  readRating,
+  updateCatEventEntry,
+} from './access/cat-event-entries'
 
 export const CatEventEntries: CollectionConfig = {
   slug: 'cat-event-entries',
   access: {
-    create: isAdmin,
+    create: createCatEventEntry,
     read: readCatEventEntry,
     update: updateCatEventEntry,
-    delete: isAdmin,
+    delete: deleteCatEventEntry,
   },
   admin: {
     useAsTitle: 'id',
@@ -34,6 +39,7 @@ export const CatEventEntries: CollectionConfig = {
     {
       name: 'queue_number',
       type: 'number',
+      access: { read: readQueueNumber },
       required: true,
       min: 1,
     },
@@ -84,15 +90,18 @@ export const CatEventEntries: CollectionConfig = {
         {
           name: 'place',
           type: 'number',
+          access: { read: readRating },
           min: 1,
         },
         {
           name: 'title',
           type: 'text',
+          access: { read: readRating },
         },
         {
           name: 'score',
           type: 'number',
+          access: { read: readRating },
           min: 0,
           max: 10,
         },
