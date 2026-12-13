@@ -395,8 +395,9 @@ function reportUnmatchedJudges(
       })
     }
   }
+  const usedCodes = new Set(judgeCodes)
   for (const code of Object.keys(judgeContacts)) {
-    if (!judgeCodes.includes(code)) {
+    if (!usedCodes.has(code)) {
       warnings.push({ message: `Judge ${code} from the judges sheet has no cats assigned.` })
     }
   }

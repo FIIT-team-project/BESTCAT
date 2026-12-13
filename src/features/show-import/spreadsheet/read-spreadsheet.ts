@@ -29,38 +29,63 @@ export type Sheet = {
   rows: { row: number; cells: string[] }[]
 }
 
-/**
- * Reads every sheet as text cells.
- *
- * Uses the streaming reader, which skips drawings and charts: the regular reader crashes on charts
- * written by some generators (e.g. Python's openpyxl), and the organizer's file is script-generated.
- */
-export async function readSheets(data: ArrayBuffer | Uint8Array): Promise<Sheet[]> {
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(
-    Readable.from([Buffer.from(data as Uint8Array)]),
-    {
-      entries: 'emit',
-      sharedStrings: 'cache',
-      styles: 'cache',
-      hyperlinks: 'ignore',
-      worksheets: 'emit',
-    },
-  )
+const rowCells = (row: ExcelJS.Row) => {
+  const cells: string[] = []
+  row.eachCell({ includeEmpty: true }, (cell, column) => {
+    cells[column - 1] = cellToString(cell.value)
+  })
+  return Array.from(cells, (cell) => cell ?? '')
+}
+
+const bytes = (data: ArrayBuffer | Uint8Array) =>
+  data instanceof ArrayBuffer ? data : Uint8Array.from(data).buffer
+
+/** The regular reader: loads the whole workbook. */
+async function loadSheets(data: ArrayBuffer | Uint8Array): Promise<Sheet[]> {
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(bytes(data))
+  return workbook.worksheets.map((worksheet) => {
+    const rows: Sheet['rows'] = []
+    worksheet.eachRow({ includeEmpty: false }, (row, number) => {
+      rows.push({ row: number, cells: rowCells(row) })
+    })
+    return { name: worksheet.name, rows }
+  })
+}
+
+/** The streaming reader: skips drawings and charts. */
+async function streamSheets(data: ArrayBuffer | Uint8Array): Promise<Sheet[]> {
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from([Buffer.from(bytes(data))]), {
+    entries: 'emit',
+    sharedStrings: 'cache',
+    styles: 'cache',
+    hyperlinks: 'ignore',
+    worksheets: 'emit',
+  })
 
   const sheets: Sheet[] = []
   for await (const worksheet of reader) {
     const rows: Sheet['rows'] = []
     for await (const row of worksheet) {
-      const cells: string[] = []
-      row.eachCell({ includeEmpty: true }, (cell, column) => {
-        cells[column - 1] = cellToString(cell.value)
-      })
-      rows.push({ row: row.number, cells: Array.from(cells, (cell) => cell ?? '') })
+      rows.push({ row: row.number, cells: rowCells(row) })
     }
     // The sheet name is unknown when the workbook part comes after the sheets in the file.
     sheets.push({ name: (worksheet as unknown as { name?: string }).name ?? '', rows })
   }
   return sheets
+}
+
+/**
+ * Reads every sheet as text cells. The regular reader crashes on charts written by some
+ * generators (e.g. Python's openpyxl), and the organizer's file is script-generated, so such files
+ * are read again with the streaming reader, which skips drawings and charts.
+ */
+export async function readSheets(data: ArrayBuffer | Uint8Array): Promise<Sheet[]> {
+  try {
+    return await loadSheets(data)
+  } catch {
+    return streamSheets(data)
+  }
 }
 
 export const findHeaderRow = (sheet: Sheet, isHeader: (cells: string[]) => boolean) =>

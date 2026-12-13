@@ -64,10 +64,9 @@ async function readImportFiles(req: PayloadRequest, catList: Uint8Array) {
   const data = mapWorkbook(await readSpreadsheet(catList))
   if (exhibitors.length === 0 || data.errors.length > 0) return data
 
-  const lists = []
-  for (const exhibitorFile of exhibitors) {
-    lists.push(await readExhibitorList(exhibitorFile!.data, exhibitorFile!.name))
-  }
+  const lists = await Promise.all(
+    exhibitors.map((exhibitorFile) => readExhibitorList(exhibitorFile!.data, exhibitorFile!.name)),
+  )
   return addExhibitors(data, lists)
 }
 
@@ -82,7 +81,10 @@ async function buildPreview(
     req,
   })
 
-  const ownerEmails = [...new Set(data.cats.flatMap((cat) => (cat.owner ? [cat.owner.email] : [])))]
+  const owners = new Map(
+    data.cats.flatMap((cat) => (cat.owner ? [[cat.owner.email, cat.owner]] : [])),
+  )
+  const ownerEmails = [...owners.keys()]
   const judgeContacts = Object.values(data.judgeContacts)
   const users = await findUsersByEmail(
     req.payload,
@@ -120,9 +122,7 @@ async function buildPreview(
       cats: data.cats.filter((cat) => cat.owner).length,
       people: ownerEmails.length,
       existing: ownerEmails.filter((email) => users.has(email)).length,
-      new: ownerEmails
-        .filter((email) => !users.has(email))
-        .map((email) => data.cats.find((cat) => cat.owner?.email === email)!.owner!),
+      new: [...owners.values()].filter((owner) => !users.has(owner.email)),
     },
     errors: data.errors,
     warnings: data.warnings,
