@@ -6,13 +6,13 @@ import { buildConfig, ValidationError } from 'payload'
 import { fileURLToPath } from 'url'
 import sharp from 'sharp'
 
-import { Users } from './collections/Users'
-import { Admins } from './collections/Admins'
-import { Media } from './collections/Media'
-import { Cats } from './collections/Cats'
-import { Shows } from './collections/Shows'
-import { Events } from './collections/Events'
-import { CatEventEntries } from './collections/CatEventEntries'
+import { Users } from './collections/users'
+import { Admins } from './collections/admins'
+import { Media } from './collections/media'
+import { Cats } from './collections/cats'
+import { Shows } from './collections/shows'
+import { Events } from './collections/events'
+import { CatEventEntries } from './collections/cat-event-entries'
 import { migrations } from './migrations'
 
 const filename = fileURLToPath(import.meta.url)
@@ -61,6 +61,12 @@ export default buildConfig({
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
   onInit: async (payload) => {
+    if (!process.env.BREVO_API_KEY) {
+      payload.logger.warn(
+        'No SMS provider configured. SMS messages will be written to the console.',
+      )
+    }
+
     const email = process.env.ADMIN_EMAIL?.trim()
     const password = process.env.ADMIN_PASSWORD
     if (!email || !password) return

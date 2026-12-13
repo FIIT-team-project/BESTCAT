@@ -36,7 +36,9 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   	FOREIGN KEY (\`owner_id\`) REFERENCES \`users\`(\`id\`) ON UPDATE no action ON DELETE set null
   );
   `)
-  await db.run(sql`INSERT INTO \`__new_cats\`("id", "name", "breed", "color", "sex", "birthday", "owner_id", "wcf_id", "catalog_number", "updated_at", "created_at") SELECT "id", "name", "breed", "color", "sex", "birthday", "owner_id", "wcf_id", "catalog_number", "updated_at", "created_at" FROM \`cats\`;`)
+  await db.run(
+    sql`INSERT INTO \`__new_cats\`("id", "name", "breed", "color", "sex", "birthday", "owner_id", "wcf_id", "catalog_number", "updated_at", "created_at") SELECT "id", "name", "breed", "color", "sex", "birthday", "owner_id", "wcf_id", "catalog_number", "updated_at", "created_at" FROM \`cats\`;`,
+  )
   await db.run(sql`DROP TABLE \`cats\`;`)
   await db.run(sql`ALTER TABLE \`__new_cats\` RENAME TO \`cats\`;`)
   await db.run(sql`CREATE INDEX \`cats_owner_idx\` ON \`cats\` (\`owner_id\`);`)
@@ -58,7 +60,9 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   	FOREIGN KEY (\`steward_id\`) REFERENCES \`users\`(\`id\`) ON UPDATE no action ON DELETE set null
   );
   `)
-  await db.run(sql`INSERT INTO \`__new_events\`("id", "show_id", "judge_id", "steward_id", "name", "event_type", "event_date", ${schedule.names} "updated_at", "created_at") SELECT "id", "show_id", "judge_id", "steward_id", "name", "event_type", "event_date", ${schedule.names} "updated_at", "created_at" FROM \`events\`;`)
+  await db.run(
+    sql`INSERT INTO \`__new_events\`("id", "show_id", "judge_id", "steward_id", "name", "event_type", "event_date", ${schedule.names} "updated_at", "created_at") SELECT "id", "show_id", "judge_id", "steward_id", "name", "event_type", "event_date", ${schedule.names} "updated_at", "created_at" FROM \`events\`;`,
+  )
   await db.run(sql`DROP TABLE \`events\`;`)
   await db.run(sql`ALTER TABLE \`__new_events\` RENAME TO \`events\`;`)
   await db.run(sql`CREATE INDEX \`events_show_idx\` ON \`events\` (\`show_id\`);`)
@@ -87,7 +91,9 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
   	FOREIGN KEY (\`owner_id\`) REFERENCES \`users\`(\`id\`) ON UPDATE no action ON DELETE set null
   );
   `)
-  await db.run(sql`INSERT INTO \`__new_cats\`("id", "name", "breed", "color", "sex", "birthday", "owner_id", "wcf_id", "catalog_number", "updated_at", "created_at") SELECT "id", "name", "breed", "color", "sex", "birthday", "owner_id", "wcf_id", "catalog_number", "updated_at", "created_at" FROM \`cats\`;`)
+  await db.run(
+    sql`INSERT INTO \`__new_cats\`("id", "name", "breed", "color", "sex", "birthday", "owner_id", "wcf_id", "catalog_number", "updated_at", "created_at") SELECT "id", "name", "breed", "color", "sex", "birthday", "owner_id", "wcf_id", "catalog_number", "updated_at", "created_at" FROM \`cats\`;`,
+  )
   await db.run(sql`DROP TABLE \`cats\`;`)
   await db.run(sql`ALTER TABLE \`__new_cats\` RENAME TO \`cats\`;`)
   await db.run(sql`CREATE INDEX \`cats_owner_idx\` ON \`cats\` (\`owner_id\`);`)
@@ -109,7 +115,9 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
   	FOREIGN KEY (\`steward_id\`) REFERENCES \`users\`(\`id\`) ON UPDATE no action ON DELETE set null
   );
   `)
-  await db.run(sql`INSERT INTO \`__new_events\`("id", "show_id", "judge_id", "steward_id", "name", "event_type", "event_date", ${schedule.names} "updated_at", "created_at") SELECT "id", "show_id", "judge_id", "steward_id", "name", "event_type", "event_date", ${schedule.names} "updated_at", "created_at" FROM \`events\`;`)
+  await db.run(
+    sql`INSERT INTO \`__new_events\`("id", "show_id", "judge_id", "steward_id", "name", "event_type", "event_date", ${schedule.names} "updated_at", "created_at") SELECT "id", "show_id", "judge_id", "steward_id", "name", "event_type", "event_date", ${schedule.names} "updated_at", "created_at" FROM \`events\`;`,
+  )
   await db.run(sql`DROP TABLE \`events\`;`)
   await db.run(sql`ALTER TABLE \`__new_events\` RENAME TO \`events\`;`)
   await db.run(sql`CREATE INDEX \`events_show_idx\` ON \`events\` (\`show_id\`);`)

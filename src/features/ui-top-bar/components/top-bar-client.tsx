@@ -1,0 +1,118 @@
+'use client'
+
+import { ChevronDownIcon, LogOutIcon } from 'lucide-react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useRef, useState, type ComponentType, type RefObject } from 'react'
+
+import { Avatar, AvatarFallback } from '@/shared/components/ui/avatar'
+import { Button, buttonVariants } from '@/shared/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/shared/components/ui/dropdown-menu'
+
+export type LogoutDialogComponent = ComponentType<{
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  finalFocus: RefObject<HTMLButtonElement | null>
+}>
+
+export function TopBarClient({
+  name,
+  activeShowName,
+  links,
+  logoutDialog: LogoutDialog,
+}: {
+  name?: string
+  activeShowName?: string
+  links: { href: string; label: string; sectionHref?: string }[]
+  logoutDialog: LogoutDialogComponent
+}) {
+  const pathname = usePathname()
+  const accountButton = useRef<HTMLButtonElement>(null)
+  const [logout, setLogout] = useState({ pathname, open: false })
+  const initial = Array.from(name ?? '')[0]?.toLocaleUpperCase() || '?'
+
+  if (logout.pathname !== pathname) setLogout({ pathname, open: false })
+
+  return (
+    <header className="border-b bg-background">
+      <div className="flex w-full flex-col gap-y-2 px-4 py-2 sm:flex-row sm:items-center sm:gap-x-4">
+        <div className="flex min-w-0 items-center justify-between gap-2 sm:contents">
+          {activeShowName && (
+            <span
+              className="min-w-0 flex-1 truncate text-sm font-medium sm:order-1 sm:flex-none"
+              title={activeShowName}
+            >
+              {activeShowName}
+            </span>
+          )}
+          {name ? (
+            <div className="flex shrink-0 items-center sm:order-3 sm:ml-auto">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  ref={accountButton}
+                  render={<Button variant="ghost" size="lg" className="min-w-0 max-w-full" />}
+                >
+                  <Avatar aria-hidden="true" size="sm">
+                    <AvatarFallback>{initial}</AvatarFallback>
+                  </Avatar>
+                  <span className="sr-only sm:not-sr-only sm:truncate">{name}</span>
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    data-icon="inline-end"
+                    className="hidden sm:block"
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onClick={() => setLogout({ pathname, open: true })}>
+                      <LogOutIcon aria-hidden="true" />
+                      Log out
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <LogoutDialog
+                open={logout.open}
+                onOpenChange={(open) => setLogout({ pathname, open })}
+                finalFocus={accountButton}
+              />
+            </div>
+          ) : (
+            <div className="flex shrink-0 items-center sm:order-3 sm:ml-auto">
+              <Link href="/login" className={buttonVariants({ variant: 'outline' })}>
+                Log in
+              </Link>
+            </div>
+          )}
+        </div>
+        <nav aria-label="Main" className="flex flex-wrap items-center gap-1 sm:order-2">
+          {links.map(({ href, label, sectionHref }) => {
+            const current = pathname === href
+            const inSection =
+              sectionHref && (pathname === sectionHref || pathname.startsWith(`${sectionHref}/`))
+            const sectionLocation = inSection ? 'location' : undefined
+
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={current ? 'page' : sectionLocation}
+                className={buttonVariants({
+                  variant: current || inSection ? 'secondary' : 'ghost',
+                })}
+              >
+                {label}
+              </Link>
+            )
+          })}
+        </nav>
+      </div>
+    </header>
+  )
+}

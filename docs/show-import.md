@@ -6,6 +6,9 @@ downloaded from the show registration page (a `.csv` with cat names and owners).
 them on the show's edit page in the admin dashboard (**Import cats and judging schedule**, below
 the show fields; the show has to be saved first).
 
+The admin field, endpoint, and spreadsheet processing live in `src/features/show-import/`.
+The Shows collection registers the admin field and endpoint.
+
 ## What is imported
 
 | Data                                                     | From                         | Status                                              |
@@ -27,7 +30,7 @@ title), not the judging schedule, so it is not imported; it may serve the result
 
 1. **Check files** uploads the cat list (and the exhibitor list, as `exhibitors`) to
    `POST /api/shows/:id/import` with `mode: 'preview'`. The server maps them to plain data
-   (`src/lib/show-import/mapRows.ts`, `exhibitors.ts`) and returns the number of
+   (`src/features/show-import/spreadsheet/map-rows.ts`, `exhibitors.ts`) and returns the number of
    cats per session and judge code, errors and warnings. Nothing is saved.
 2. The admin chooses a user for each judge code (A, B, …), optionally a steward, and a date for
    each session. What the file already tells is filled in automatically:
@@ -94,8 +97,8 @@ header (case, diacritics and dots do not matter), so their order does not matter
 - **Judges by name:** a judge written by name is preselected when exactly one user has that name
   (case and diacritics do not matter); the event is named e.g. `Sobota 1 – Cornelia Hungerecker`.
   The judges sheet can then use the name in its `Code` column to add the email.
-- **Show class:** must be one of the `cats.show_class` options, written as the value or the label
-  in any case (`PH Adult` or `PH_ADULT`). Unknown classes are reported when the file is checked.
+- **Show class:** must be exactly one of the `cats.show_class` options (e.g. `CACIB`, `PH_ADULT`).
+  Unknown classes are reported when the file is checked.
 - **Owner:** linked only when `Owner email` is filled in; a name or phone without an email gives a
   warning.
 

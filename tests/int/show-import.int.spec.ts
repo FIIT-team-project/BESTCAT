@@ -8,15 +8,27 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import config from '@/payload.config'
 import type { Show, User } from '@/payload-types'
-import { eventName, importShow, ShowImportError } from '@/lib/show-import/importShow'
+import { eventName, importShow, ShowImportError } from '@/features/show-import/data/import-show'
 import ExcelJS from 'exceljs'
 
-import { addJudges, mapRows, mapWorkbook, type SheetTable } from '@/lib/show-import/mapRows'
-import { readSpreadsheet } from '@/lib/show-import/readSpreadsheet'
-import { decodeText, parseCsv } from '@/lib/show-import/csv'
-import { addExhibitors, readExhibitorList } from '@/lib/show-import/exhibitors'
-import { fillSessionDates, suggestSessionDates } from '@/lib/show-import/sessionDates'
-import { judgeFromFile, type ShowImportData, type ShowImportOptions } from '@/lib/show-import/types'
+import {
+  addJudges,
+  mapRows,
+  mapWorkbook,
+  type SheetTable,
+} from '@/features/show-import/spreadsheet/map-rows'
+import { readSpreadsheet } from '@/features/show-import/spreadsheet/read-spreadsheet'
+import { decodeText, parseCsv } from '@/features/show-import/spreadsheet/csv'
+import { addExhibitors, readExhibitorList } from '@/features/show-import/spreadsheet/exhibitors'
+import {
+  fillSessionDates,
+  suggestSessionDates,
+} from '@/features/show-import/spreadsheet/session-dates'
+import {
+  judgeFromFile,
+  type ShowImportData,
+  type ShowImportOptions,
+} from '@/features/show-import/types'
 
 const fixture = path.resolve('tests/fixtures/show-import-hrnciarovce-2024.xlsx')
 
@@ -121,12 +133,13 @@ describe('Show import spreadsheet mapping', () => {
       table(
         [...headers, 'Sobota 1'],
         ['1', 'BLH', 'a', 'Female', 'CACE', '1', 'Adult', 'A'],
-        ['1', 'BLH', 'a', 'Female', 'CACE', 'x', 'Adult', 'B'],
+        ['1', 'BLH', 'a', 'Female', 'invalid', 'x', 'Adult', 'B'],
         ['', '', '', '', '', '', '', ''],
       ),
     )
     expect(result.errors).toEqual([
       { row: 3, message: 'Catalog number 1 is already used in row 2.' },
+      { row: 3, message: 'Unknown show class "invalid".' },
       { row: 3, message: '"Kategória" must be a positive whole number, got "x".' },
     ])
   })
@@ -144,18 +157,16 @@ describe('Show import spreadsheet mapping', () => {
     ])
   })
 
-  it('accepts show classes by value or label and rejects unknown ones', () => {
+  it('rejects unknown show classes', () => {
     const result = mapRows(
       table(
         [...headers, 'Sobota 1'],
-        ['1', 'BLH', 'a', 'Female', 'ph adult', '1', 'Adult', 'A'],
+        ['1', 'BLH', 'a', 'Female', 'PH_ADULT', '1', 'Adult', 'A'],
         ['2', 'BLH', 'a', 'Female', 'Out of competition', '1', 'Adult', 'A'],
       ),
     )
     expect(result.cats.map((cat) => cat.showClass)).toEqual(['PH_ADULT'])
-    expect(result.errors).toEqual([
-      { row: 3, message: expect.stringContaining('Show class "Out of competition" is not one of') },
-    ])
+    expect(result.errors).toEqual([{ row: 3, message: 'Unknown show class "Out of competition".' }])
   })
 
   it('reads owners and reports owners without a usable email', () => {
@@ -530,7 +541,13 @@ describe('Show import into the database', () => {
     const login = (collection: 'admins' | 'users', email: string) =>
       payload.login({ collection, data: { email, password: 'test-password' } })
 
-    const post = async (token: string, ...exhibitors: string[]) => {
+    const post = async (
+      token: string,
+      {
+        requestBody = { mode: 'preview' },
+        exhibitors = [],
+      }: { requestBody?: object; exhibitors?: string[] } = {},
+    ) => {
       const body = new FormData()
       body.append(
         'file',
@@ -542,7 +559,7 @@ describe('Show import into the database', () => {
       for (const [index, list] of exhibitors.entries()) {
         body.append('exhibitors', new Blob([list], { type: 'text/csv' }), `day-${index + 1}.csv`)
       }
-      body.append('_payload', JSON.stringify({ mode: 'preview' }))
+      body.append('_payload', JSON.stringify(requestBody))
       return handleEndpoints({
         config: payload.config,
         payloadInstanceCacheKey: databaseDir,
@@ -575,15 +592,16 @@ describe('Show import into the database', () => {
     })
 
     // With the exhibitor list, cats get names and owners by catalog number.
-    const withExhibitors = await post(
-      adminToken!,
-      [
-        'No,Cat Name,"Owner Name (Last, First)",Email,Phone',
-        '1,Luna,"Nováková, Jana",jana@example.com,0900 123 456',
-        '2,Bella,"Nováková, Jana",jana@example.com,0900 123 456',
-      ].join('\n'),
-      ['No,Cat Name,Email,Phone', `4,Mia,${judges[0].email},+421-905123456`].join('\n'),
-    )
+    const withExhibitors = await post(adminToken!, {
+      exhibitors: [
+        [
+          'No,Cat Name,"Owner Name (Last, First)",Email,Phone',
+          '1,Luna,"Nováková, Jana",jana@example.com,0900 123 456',
+          '2,Bella,"Nováková, Jana",jana@example.com,0900 123 456',
+        ].join('\n'),
+        ['No,Cat Name,Email,Phone', `4,Mia,${judges[0].email},+421-905123456`].join('\n'),
+      ],
+    })
     expect(withExhibitors.status).toBe(200)
     expect(await withExhibitors.json()).toMatchObject({
       owners: {
@@ -593,6 +611,17 @@ describe('Show import into the database', () => {
         new: [{ email: 'jana@example.com', name: 'Jana Nováková', phone: '0900 123 456' }],
       },
       errors: [],
+    })
+
+    const invalid = await post(adminToken!, {
+      requestBody: {
+        mode: 'import',
+        options: { judges: { A: '1' }, sessionDates: { 'Sobota 1': '2024-12-28' } },
+      },
+    })
+    expect(invalid.status).toBe(400)
+    expect(await invalid.json()).toEqual({
+      errors: [{ message: 'Import options are missing or invalid.' }],
     })
 
     const { token: userToken } = await login('users', judges[0].email)

@@ -4,8 +4,10 @@ import React from 'react'
 import './styles.css'
 
 export const metadata: Metadata = {
-  description: 'A blank template using Payload in a Next.js app.',
-  title: 'Payload Blank Template',
+  title: {
+    default: 'BESTCAT',
+    template: '%s | BESTCAT',
+  },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
