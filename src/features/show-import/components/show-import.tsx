@@ -44,6 +44,16 @@ const styles = {
   },
   error: { color: 'var(--theme-error-500)' },
   muted: { color: 'var(--theme-elevation-500)' },
+  warnings: {
+    justifySelf: 'stretch',
+    border: '1px solid var(--theme-error-500)',
+    borderLeftWidth: '4px',
+    borderRadius: 'var(--style-radius-s)',
+    background: 'var(--theme-error-50)',
+    padding: 'calc(var(--base) / 2) calc(var(--base) * 0.75)',
+  },
+  warningLabel: { color: 'var(--theme-error-500)', letterSpacing: '0.05em' },
+  warningList: { margin: 'calc(var(--base) / 2) 0 0' },
 } satisfies Record<string, CSSProperties>
 
 const confirmModalSlug = 'show-import-confirm'
@@ -192,9 +202,14 @@ function IssueLists({ preview }: { preview: ShowImportPreview }) {
         </>
       )}
       {preview.warnings.length > 0 && (
-        <details>
-          <summary>{preview.warnings.length} warnings</summary>
-          <ul>
+        // Open by default: these are differences the admin should see before importing.
+        <details open style={styles.warnings}>
+          <summary>
+            <strong style={styles.warningLabel}>WARNING</strong> {preview.warnings.length}{' '}
+            {preview.warnings.length === 1 ? 'thing' : 'things'} to check before importing. The
+            import can still go ahead.
+          </summary>
+          <ul style={styles.warningList}>
             {preview.warnings.map((issue, index) => (
               <li key={index}>{issueText(issue)}</li>
             ))}

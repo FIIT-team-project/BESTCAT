@@ -11,17 +11,25 @@ The Shows collection registers the admin field and endpoint.
 
 ## What is imported
 
-| Data                                                     | From                         | Status                                              |
-| -------------------------------------------------------- | ---------------------------- | --------------------------------------------------- |
-| Cats: number, breed, colour, sex, class, group, category | cat list                     | imported                                            |
-| Judging events and queues per session and judge letter   | cat list                     | imported                                            |
-| Session dates                                            | show start and end date      | prefilled                                           |
-| Cat names                                                | exhibitor list (or cat list) | imported, matched by catalog number                 |
-| Owners (users), linked to their cats                     | exhibitor list (or cat list) | imported by email, missing users created            |
-| Owner phone numbers (for SMS)                            | exhibitor list               | only if not damaged (see below)                     |
-| Judges per session                                       | cat list (letters or names)  | names matched to users by name, else chosen by hand |
-| Judge and steward accounts (with email)                  | judges sheet in the cat list | not provided yet: create users by hand              |
-| Birthday, WCF ID                                         | cat list                     | not provided yet (exhibitor list has only the age)  |
+| Data                                                  | From                           | Status                                              |
+| ----------------------------------------------------- | ------------------------------ | --------------------------------------------------- |
+| Cats: catalog number, show class, WCF group, category | cat list                       | imported                                            |
+| Cats: breed, colour, sex                              | exhibitor lists, else cat list | imported; differences warned                        |
+| Cat names                                             | exhibitor lists, else cat list | imported, matched by catalog number                 |
+| Owners (users), linked to their cats                  | exhibitor lists, else cat list | imported by email, missing users created            |
+| Owner phone numbers (for SMS)                         | exhibitor lists                | only if not damaged (see below)                     |
+| Judging events and queues per session and judge       | cat list                       | imported                                            |
+| Session dates                                         | show start and end date        | prefilled                                           |
+| Judges per session                                    | cat list (letters or names)    | names matched to users by name, else chosen by hand |
+| Judge and steward accounts (with email)               | judges sheet in the cat list   | not provided yet: create users by hand              |
+| Birthday, WCF ID                                      | (catalog PDF only)             | not imported: no importable file has them           |
+| Microchip, age                                        | exhibitor lists                | not imported: the database has no field for them    |
+
+**Which file wins.** The exhibitor lists come straight from the registration system, while the
+cat list is put together by hand. So for everything both files contain (name, owner, breed,
+colour, sex) the exhibitor lists win, and each difference is listed as a warning. The cat list is
+the only source of the judging schedule (which judge sees a cat in which session), the show class,
+the WCF group and the category.
 
 The organizer's `judges.xlsx` holds the results of a past show (one judge per cat, judgement,
 title), not the judging schedule, so it is not imported; it may serve the result export later.
@@ -126,20 +134,42 @@ semicolon separated) or `.xlsx`, with a header row containing `No` and `Email`. 
 one list per show day; several lists can be uploaded together and are merged by catalog number (a
 later list only fills in what an earlier one is missing; a different owner email is warned):
 
-| Column                                    | Used for                                       |
-| ----------------------------------------- | ---------------------------------------------- |
-| `No`                                      | matching the cat in the cat list               |
-| `Cat Name`                                | `cats.name`                                    |
-| `Owner Name (Last, First)` / `Owner Name` | the owner's name (`Novák, Ján` → `Ján Novák`)  |
-| `Email`                                   | the owner (user)                               |
-| `Phone`                                   | the owner's phone number                       |
-| `Breed`, `Color`, `Sex`                   | compared with the cat list; differences warned |
+| Column                                    | Used for                                          |
+| ----------------------------------------- | ------------------------------------------------- |
+| `No`                                      | matching the cat in the cat list                  |
+| `Cat Name`                                | `cats.name`                                       |
+| `Owner Name (Last, First)` / `Owner Name` | the owner's name (`Novák, Ján` → `Ján Novák`)     |
+| `Email`                                   | the owner (user)                                  |
+| `Phone`                                   | the owner's phone number                          |
+| `Breed`, `Color`, `Sex`                   | replace the cat list's values; differences warned |
 
-Names and owners already in the cat list win. The cat list stays the source of the judging
-schedule, so everything that does not match only gives warnings: cats missing from either file,
-differing breed, colour or sex, rows without an email, and phone numbers that a spreadsheet
-program has damaged (e.g. `-662455310`: a number like `+421-911…` saved as a number). Damaged
-phone numbers are not imported.
+The exhibitor lists' name, owner, breed, colour and sex replace the cat list's (see "Which file
+wins" above). A sex that only leaves out the neuter status (`Female` for `Female (Spay)`) is not a
+difference, so the neuter status from the cat list is kept.
+
+The cat list stays the source of the judging schedule, so a cat that is only in the exhibitor
+lists has no event to be entered in and is not imported (in the 2024 files these are mostly "Out
+of competition" cats). Everything that does not match only gives warnings: cats missing from
+either file, differing breed, colour or sex, rows without an email, and phone numbers that a
+spreadsheet program has damaged (e.g. `-662455310`: a number like `+421-911…` saved as a number).
+Damaged phone numbers are not imported.
+
+## Errors and warnings
+
+**Errors** stop the import, because the files cannot be imported correctly. They are listed in red
+and the import button stays hidden until they are fixed:
+
+- the cat list is not a valid `.xlsx`, or has no sheet with `No` and `Breed` columns,
+- a required column is missing or appears twice, or there is no session column with judges,
+- a cat row has a missing, invalid or repeated catalog number, an unknown show class, a category
+  that is not a number, more than one WCF group ticked, or an invalid owner email,
+- the judges sheet lists a judge twice or has an invalid email,
+- an exhibitor list is not a valid file or has no header row with `No` and `Email`.
+
+**Warnings** do not stop the import. They are shown open, in a box headed **WARNING**, so the admin
+sees them before importing: differences between the files (and which value is used), cats missing
+from one of the files, owners without an email, damaged phone numbers, ignored columns, and judges
+that are not in the judges sheet.
 
 ## Future improvements for import file format
 

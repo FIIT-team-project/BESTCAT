@@ -95,7 +95,16 @@ const numberList = (numbers: number[]) =>
     ? `${numbers.slice(0, 15).join(', ')} and ${numbers.length - 15} more`
     : numbers.join(', ')
 
-type Exhibitor = { list: number; row: number; catName: string; owner?: ShowImportContact }
+/** Breed, colour and sex from the exhibitor list that replace the cat list's values. */
+type Corrections = Partial<Pick<ShowImportCat, 'breed' | 'color' | 'sex'>>
+
+type Exhibitor = {
+  list: number
+  row: number
+  catName: string
+  owner?: ShowImportContact
+  corrections: Corrections
+}
 
 /** What the exhibitor lists say about the cats, collected before the cats are updated. */
 type Collected = {
@@ -146,23 +155,30 @@ function readOwner({ listName, row, value }: ListRow, number: number, collected:
   return owner
 }
 
-/** Breed, colour and sex that differ from the cat list. */
-function differences(cat: ShowImportCat, value: (column: ExhibitorColumn) => string) {
-  const found = (
-    [
-      ['breed', cat.breed, value('breed')],
-      ['colour', cat.color, value('color')],
-    ] as const
-  )
-    .filter(([, catList, exhibitorList]) => exhibitorList && !sameText(catList, exhibitorList))
-    .map(
-      ([field, catList, exhibitorList]) => `${field} "${exhibitorList}" (cat list: "${catList}")`,
-    )
+/**
+ * Breed, colour and sex that differ from the cat list. The exhibitor list comes straight from the
+ * registration system, so its values replace the cat list's, which is put together by hand. A sex
+ * that only leaves out the neuter status ("Female" for "Female (Spay)") is not a difference.
+ */
+function corrections(cat: ShowImportCat, value: (column: ExhibitorColumn) => string) {
+  const found: Corrections = {}
+  const messages: string[] = []
+  const breed = value('breed')
+  if (breed && !sameText(cat.breed, breed)) {
+    found.breed = breed
+    messages.push(`breed "${breed}" (cat list: "${cat.breed}")`)
+  }
+  const color = value('color')
+  if (color && !sameText(cat.color, color)) {
+    found.color = color
+    messages.push(`colour "${color}" (cat list: "${cat.color}")`)
+  }
   const sex = value('sex')
   if (sex && !normalizeHeader(cat.sex).startsWith(normalizeHeader(sex))) {
-    found.push(`sex "${sex}" (cat list: "${cat.sex}")`)
+    found.sex = sex
+    messages.push(`sex "${sex}" (cat list: "${cat.sex}")`)
   }
-  return found
+  return { found, messages }
 }
 
 /**
@@ -197,11 +213,17 @@ function collectRow(
   const owner = readOwner(listRow, number, collected)
   const catName = isEmpty(value('catName')) ? '' : value('catName')
   if (!earlier) {
-    collected.exhibitors.set(number, { list, row, catName, owner })
     const cat = catsByNumber.get(number)
-    const found = cat ? differences(cat, value) : []
-    if (found.length > 0) {
-      collected.warnings.push(issue(listName, `cat ${number} has ${found.join(', ')}.`, row))
+    const { found, messages } = cat ? corrections(cat, value) : { found: {}, messages: [] }
+    collected.exhibitors.set(number, { list, row, catName, owner, corrections: found })
+    if (messages.length > 0) {
+      collected.warnings.push(
+        issue(
+          listName,
+          `cat ${number} differs from the cat list; using ${messages.join(', ')}.`,
+          row,
+        ),
+      )
     }
     return
   }
@@ -267,8 +289,10 @@ function summaryWarnings(data: ShowImportData, collected: Collected, listName: s
 
 /**
  * Adds cat names and owners from the exhibitor lists (e.g. one per show day) to the cats of the
- * cat list, matched by catalog number. Values already in the cat list win. Everything that does
- * not match is reported as a warning: the cat list stays the source of the judging schedule.
+ * cat list, matched by catalog number. The exhibitor lists come straight from the registration
+ * system, so their name, owner, breed, colour and sex replace the cat list's. The cat list stays
+ * the source of the judging schedule, show class, WCF group and category; cats that are only in
+ * the exhibitor lists have no place in the schedule and are reported as warnings.
  */
 export function addExhibitors(
   data: ShowImportData,
@@ -299,10 +323,12 @@ export function addExhibitors(
   const cats = data.cats.map((cat) => {
     const exhibitor = collected.exhibitors.get(cat.catalogNumber)
     if (!exhibitor) return cat
+    // The exhibitor list wins: it comes straight from the registration system.
     return {
       ...cat,
-      name: cat.name ?? (exhibitor.catName || undefined),
-      owner: cat.owner ?? exhibitor.owner,
+      ...exhibitor.corrections,
+      name: exhibitor.catName || cat.name,
+      owner: exhibitor.owner ?? cat.owner,
     }
   })
 

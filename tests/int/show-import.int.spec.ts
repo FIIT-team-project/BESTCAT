@@ -316,13 +316,21 @@ describe('Show import spreadsheet mapping', () => {
     expect(result.cats.map((cat) => [cat.catalogNumber, cat.name, cat.owner])).toEqual([
       [1, 'Luna', jana],
       [2, 'Max', jana],
-      // An owner already in the cat list is kept.
-      [3, 'Mia', { email: 'listed@example.com', name: undefined, phone: undefined }],
+      // The exhibitor list comes from the registration system, so its owner wins.
+      [3, 'Mia', { email: 'other@example.com', name: 'Owner Other', phone: undefined }],
       [5, undefined, undefined],
+    ])
+    // Breed, colour and sex come from the exhibitor list too; "Female" for "Female (Spay)" is
+    // not a difference, so the neuter status is kept.
+    expect(result.cats.map((cat) => [cat.breed, cat.color, cat.sex])).toEqual([
+      ['BLH', 'a', 'Female (Spay)'],
+      ['SSL', 'd 03', 'Male'],
+      ['BLH', 'a', 'Female'],
+      ['BLH', 'a', 'Female'],
     ])
     expect(result.errors).toEqual([])
     expect(result.warnings.map((warning) => warning.message)).toEqual([
-      'Exhibitor list: cat 2 has breed "SSL" (cat list: "SFL").',
+      'Exhibitor list: cat 2 differs from the cat list; using breed "SSL" (cat list: "SFL").',
       'Exhibitor list: no row for cats 5; they are imported without a name and owner.',
       'Exhibitor list: cats 4 are not in the cat list and were ignored.',
       'Exhibitor list: cats 4 have no owner email, so they get no owner.',
