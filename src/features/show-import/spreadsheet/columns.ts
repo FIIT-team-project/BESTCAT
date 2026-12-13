@@ -25,6 +25,9 @@ const dataColumns = {
   name: ['name', 'meno', 'cat name'],
   birthday: ['birthday', 'date of birth', 'datum narodenia'],
   wcfId: ['wcf id'],
+  ownerEmail: ['owner email', 'owner e-mail', 'email majitela', 'e-mail majitela'],
+  ownerName: ['owner', 'owner name', 'majitel', 'meno majitela'],
+  ownerPhone: ['owner phone', 'telefon majitela', 'tel majitela'],
 } as const
 
 export type DataColumn = keyof typeof dataColumns
@@ -81,7 +84,61 @@ export const isTicked = (value: string) => {
 /** Judge codes in session columns are short, e.g. A or J12. */
 export const isJudgeCode = (value: string) => /^[a-z0-9]{1,3}$/i.test(value.trim())
 
+/** A judge's name written in a session column instead of a code, e.g. "Cornelia Hungerecker". */
+export const isJudgeName = (value: string) => /^\p{L}[\p{L} .'’-]{1,79}$/u.test(value.trim())
+
+/** How a judge is written in the file: a code (A, B, …) or a name. */
+export const isJudgeValue = (value: string) => isJudgeCode(value) || isJudgeName(value)
+
+/** Compares judges written slightly differently: case, diacritics and spaces do not matter. */
+export const judgeKey = (value: string) =>
+  normalizeHeader(value)
+    .replace(/[\s.'’-]+/g, ' ')
+    .trim()
+
+/** The judge as shown in the app: codes in capitals, names as written with single spaces. */
+export const judgeLabel = (value: string) => {
+  const trimmed = value.trim().replace(/\s+/g, ' ')
+  return isJudgeCode(trimmed) ? trimmed.toUpperCase() : trimmed
+}
+
+/** One @, something before it, and a domain with a dot that is not at either end. */
+export const isEmail = (value: string) => {
+  if (/\s/.test(value)) return false
+  const at = value.indexOf('@')
+  if (at < 1 || at !== value.lastIndexOf('@')) return false
+  const domain = value.slice(at + 1)
+  const dot = domain.lastIndexOf('.')
+  return dot > 0 && dot < domain.length - 1
+}
+
 export const isHeaderRow = (cells: string[]) => {
   const columns = new Set(cells.map(dataColumnForHeader))
   return columns.has('catalogNumber') && columns.has('breed')
+}
+
+/** Accepted headers of the optional judges sheet, already normalized. */
+const judgeColumns = {
+  code: ['code', 'judge code', 'kod', 'pismeno'],
+  name: ['name', 'meno', 'judge', 'posudzovatel'],
+  email: ['email', 'e-mail', 'mail'],
+  phone: ['phone', 'phone number', 'telefon', 'tel', 'telefonne cislo'],
+  stewardName: ['steward', 'steward name', 'meno stewarda'],
+  stewardEmail: ['steward email', 'steward e-mail', 'email stewarda', 'e-mail stewarda'],
+  stewardPhone: ['steward phone', 'telefon stewarda'],
+} as const
+
+export type JudgeColumn = keyof typeof judgeColumns
+
+export const judgeColumnForHeader = (header: string): JudgeColumn | undefined => {
+  const normalized = normalizeHeader(header)
+  return (Object.keys(judgeColumns) as JudgeColumn[]).find((column) =>
+    (judgeColumns[column] as readonly string[]).includes(normalized),
+  )
+}
+
+/** True for the header row of the judges sheet. */
+export const isJudgesHeaderRow = (cells: string[]) => {
+  const columns = new Set(cells.map(judgeColumnForHeader))
+  return columns.has('code') && columns.has('email')
 }
